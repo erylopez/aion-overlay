@@ -337,6 +337,12 @@ pub struct SkillCast {
     pub actor: u32,
     pub skill: u32,
     pub cooldown_ms: u32,
+    /// A skill with charges (bit 08 of the cast's flags) says where its recharge stands instead of a
+    /// cooldown: `(started, ms)`. Started (bit 04: `01 <varint>`): this use began a recharge of `ms`.
+    /// Not (`<varint>`): one is already running, with `ms` left, and this use takes another charge.
+    /// Focused Block (2 charges), the owner's 2026-12-02 11:15 log: 16.8 s, then 7.6 s later 9.15 s
+    /// left; and 2026-11-25 10:36: 18.8 s, then 4.0 s later 14.8 s left.
+    pub charge: Option<(bool, u32)>,
 }
 
 /// A varint at `*at`, moving it on.
@@ -377,7 +383,14 @@ pub fn skill_cast(frame: &[u8]) -> Option<SkillCast> {
         varint_next(b, &mut at)?;
     }
     let cooldown_ms = varint_next(b, &mut at).filter(|&ms| ms <= 3_600_000)?;
-    Some(SkillCast { actor, skill, cooldown_ms })
+    let charge = if flags & 0x08 == 0 {
+        None
+    } else if flags & 0x04 != 0 {
+        (*b.get(at)? == 1).then(|| at += 1).and_then(|()| varint_next(b, &mut at)).filter(|&ms| (1..=3_600_000).contains(&ms)).map(|ms| (true, ms))
+    } else {
+        varint_next(b, &mut at).filter(|&ms| (1..=3_600_000).contains(&ms)).map(|ms| (false, ms))
+    };
+    Some(SkillCast { actor, skill, cooldown_ms, charge })
 }
 
 /// `47 38`: the cooldowns running on your skills, (skill, ms left); 0 left is one that ended or was reset.

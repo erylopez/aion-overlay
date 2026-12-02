@@ -918,10 +918,14 @@ impl Tracker {
                 }
             }
             op if p::OP_CASTS.contains(&op) => {
-                if let Some(c) = p::skill_cast(f).filter(|c| c.cooldown_ms > 0 && Some(c.actor) == self.me()) {
+                if let Some(c) = p::skill_cast(f).filter(|c| (c.cooldown_ms > 0 || c.charge.is_some()) && Some(c.actor) == self.me()) {
                     let skill = p::base_skill(c.skill);
-                    self.skill_ends.insert(skill, ts + i64::from(c.cooldown_ms));
-                    (self.emit)(json!({ "type": "skillCast", "ts": ts, "skill": skill, "ms": c.cooldown_ms }));
+                    let ms = c.charge.map_or(c.cooldown_ms, |(_, ms)| ms);
+                    self.skill_ends.insert(skill, ts + i64::from(ms));
+                    (self.emit)(json!({
+                        "type": "skillCast", "ts": ts, "skill": skill, "ms": c.cooldown_ms,
+                        "charge": c.charge.map(|(started, ms)| json!({ "started": started, "ms": ms })),
+                    }));
                 }
                 // Your casts give where their target is: only a guess at where you
                 // are, taken when nothing better is known or it is far from it.
@@ -1998,6 +2002,21 @@ mod tests {
         let moved = ev.iter().find(|e| e["type"] == "cooldowns").expect("the list moves some cooldowns");
         // Leaping Slam was told by its cast: 14.1 s from 1.0 s ends at 15.1 s, the list's 9.85 s left from 3.5 s at 13.35 s.
         assert!(moved["list"].as_array().unwrap().iter().any(|e| e[0] == json!(11_250_000) && e[1] == json!(50_700)));
+    }
+
+    /// Focused Block has charges: its cast says no cooldown but where the recharge stands (the
+    /// owner's 2026-12-02 11:15 log, two uses 7.6 s apart).
+    #[test]
+    fn a_skill_with_charges_tells_its_recharge() {
+        let (mut t, events) = tracker();
+        t.self_entity = Some(7965);
+        t.frame(1000, &hex_frame("02389d3e0c9886a90007009d3ef9dc0a43904e010001a08301"));
+        t.frame(8600, &hex_frame("02389d3e089886a90008009d3ed34b0443904e0100be47"));
+        let ev = events.lock().unwrap();
+        let casts: Vec<_> = ev.iter().filter(|e| e["type"] == "skillCast").collect();
+        assert_eq!(casts.len(), 2);
+        assert_eq!((&casts[0]["skill"], &casts[0]["charge"]), (&json!(11_110_000), &json!({ "started": true, "ms": 16_800 })));
+        assert_eq!(casts[1]["charge"], json!({ "started": false, "ms": 9_150 }));
     }
 
     #[test]

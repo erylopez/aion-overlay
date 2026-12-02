@@ -42,7 +42,7 @@ const icon = (skill: number): string | null => {
 
 function add(skill: number): void {
   if (tracked.value.has(skill) || mine.value.items.length >= MAX_TRACKED) return
-  setMine({ items: [...mine.value.items, { skill, charges: 1, size: 56, position: null }] })
+  setMine({ items: [...mine.value.items, { skill, charges: cfg.value.learned[skill] ?? 1, size: 56, position: null }] })
 }
 function patch(skill: number, p: Partial<TrackedSkill>): void {
   setMine({ items: mine.value.items.map((i) => (i.skill === skill ? { ...i, ...p } : i)) })

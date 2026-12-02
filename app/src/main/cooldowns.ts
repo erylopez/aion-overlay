@@ -7,7 +7,7 @@ import { cooldownConfig, cooldownItems, updateCooldowns } from './cooldownConfig
 import { settings } from './settings.ts'
 import { tracker } from './tracker.ts'
 import { syncCooldowns } from './windows.ts'
-import type { CooldownState } from '../shared/cooldowns.ts'
+import { MAX_CHARGES, type CooldownState } from '../shared/cooldowns.ts'
 
 const state: CooldownState = {}
 
@@ -23,9 +23,47 @@ function changed(): void {
   broadcast('cooldowns:changed', state)
 }
 
+/**
+ * A skill with charges used: its cast says where the recharge stands. The first use starts one
+ * (`started`, `ms` its length); a use while one runs says how much of it is left. Charges come
+ * back one after another, each a full recharge after the last.
+ */
+function chargeCast(skill: number, started: boolean, ms: number, at: number): void {
+  learn(skill)
+  const item = tracked(skill)
+  const entry = state[skill] ?? { ends: [], duration: 0 }
+  // Only a skill with charges sends this, so it holds at least two; one used again while a recharge
+  // runs, as many as are in use at once. Learned for the skill, and a tracked one is raised to it.
+  const inUse = started ? 1 : entry.ends.filter((e) => e > at).length + 1
+  const need = Math.min(MAX_CHARGES, Math.max(2, inUse))
+  const cfg = settings.get('cooldowns')
+  if ((cfg.learned[skill] ?? 0) < need) settings.set('cooldowns', { ...cfg, learned: { ...cfg.learned, [skill]: need } })
+  if (item && item.charges < need) {
+    updateCooldowns((now) => ({ ...now, items: now.items.map((i) => (i.skill === skill ? { ...i, charges: need } : i)) }))
+  }
+  if (!item) return
+  const duration = started ? ms : Math.max(entry.duration, ms)
+  const ends = entry.ends.filter((e) => e > at)
+  if (started || !ends.length) {
+    // A recharge begins with this use (or one is running that we did not see begin).
+    ends.splice(0, ends.length, at + ms)
+  } else {
+    // This use takes another charge: the running recharge is as told, the next follows it.
+    ends[0] = at + ms
+    ends.push(ends[ends.length - 1]! + duration)
+  }
+  while (ends.length > Math.max(item.charges, need)) ends.pop()
+  state[skill] = { ends, duration }
+  changed()
+}
+
+function learn(skill: number): void {
+  if (!cooldownConfig().seen.includes(skill)) updateCooldowns((now) => ({ ...now, seen: [skill, ...now.seen].slice(0, 60) }))
+}
+
 /** A skill used: you learn it (for the picker), and a tracked one takes a charge. */
 function cast(skill: number, ms: number, at: number): void {
-  if (!cooldownConfig().seen.includes(skill)) updateCooldowns((now) => ({ ...now, seen: [skill, ...now.seen].slice(0, 60) }))
+  learn(skill)
   const item = tracked(skill)
   if (!item) return
   const now = at
@@ -65,7 +103,10 @@ export function startCooldowns(): void {
   tracker.onEvent('skillCast', (ev) => {
     const skill = ev['skill']
     const ms = ev['ms']
-    if (typeof skill === 'number' && typeof ms === 'number' && ms > 0) cast(skill, ms, stamp(ev))
+    const charge = ev['charge'] as { started?: unknown; ms?: unknown } | null | undefined
+    if (typeof skill !== 'number') return
+    if (charge && typeof charge.started === 'boolean' && typeof charge.ms === 'number') chargeCast(skill, charge.started, charge.ms, stamp(ev))
+    else if (typeof ms === 'number' && ms > 0) cast(skill, ms, stamp(ev))
   })
   tracker.onEvent('cooldowns', (ev) => {
     const list = (Array.isArray(ev['list']) ? ev['list'] : []).filter((e): e is [number, number] => Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'number')
