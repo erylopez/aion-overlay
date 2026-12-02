@@ -49,6 +49,7 @@ const CAPTURE: Record<NonNullable<GameMapState['capture']>, string> = {
   starting: 'Starting…',
   on: 'Capturing',
   slow: 'Capturing the slow way',
+  position: 'No capture: placed by your position',
   failed: 'Failed (see the map log)',
 }
 const errorAgo = computed(() => {
@@ -156,7 +157,7 @@ const STEPS = [
         </div>
         <dl class="grid min-w-0 flex-1 grid-cols-[auto_1fr] content-start gap-x-4 gap-y-1.5 text-sm">
           <dt class="text-darker">{{ t('Screen capture') }}</dt>
-          <dd :class="state.capture === 'failed' ? 'text-danger' : state.capture === 'on' ? 'text-green' : state.capture === 'slow' ? 'text-yellow' : ''">
+          <dd :class="state.capture === 'failed' ? 'text-danger' : state.capture === 'on' ? 'text-green' : state.capture === 'slow' || state.capture === 'position' ? 'text-yellow' : ''">
             {{ state.capture ? t(CAPTURE[state.capture]) : '–' }}<span v-if="state.pictures" class="text-darker"> · {{ t('{n} pictures', { n: state.pictures }) }}</span>
           </dd>
           <dt class="text-darker">{{ t('Now') }}</dt>

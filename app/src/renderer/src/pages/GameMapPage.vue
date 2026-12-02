@@ -80,7 +80,7 @@ function fail(text: string): void {
 /** A line for the map log (main/gameMapLog.ts). */
 const note = (line: string): void => void api.invoke('gamemap:log', line)
 /** The screen capture's state, and the pictures taken (Map V2 shows them). */
-const capture = ref<'starting' | 'on' | 'slow' | 'failed'>('starting')
+const capture = ref<'starting' | 'on' | 'slow' | 'position' | 'failed'>('starting')
 let pictures = 0
 /** Window CSS pixels per picture pixel, for the picture in flight. */
 let cssPerPicture = 1
@@ -93,6 +93,7 @@ worker.onmessage = (e: MessageEvent): void => {
       const ratio = reference.value.width / msg.width
       placed.value = { ...placed.value, m: placed.value.m.map((v, i) => i === 2 || i === 5 ? v : v * ratio) }
     }
+    if (!msg.error && !msg.detail) basicWidth = msg.width
     reference.value = msg.error ? null : { key: msg.key, width: msg.width, height: msg.height, detail: !!msg.detail }
     note(msg.error ? `zone map ${msg.key} not loaded: ${msg.error}` : `zone map ${msg.key} ${msg.detail ? 'detail' : 'basic'} ready, ${msg.width}x${msg.height}`)
     if (msg.detail) {
@@ -138,6 +139,8 @@ worker.onmessage = (e: MessageEvent): void => {
   }
 }
 let detailGroup = ''
+/** The width of the shipped (basic) zone map: the sizes the vision keeps are in its pixels. */
+let basicWidth = 0
 let groupOrigin: [number, number] | null = null
 let detailPending = false
 let retryDetailAt = 0
@@ -239,11 +242,52 @@ function onFrame(): void {
 video.requestVideoFrameCallback(onFrame)
 /** The stream gives no pictures: they are taken the slow way (main/gameMap.ts grab) meanwhile. */
 let slow = false
-/** Stream failures in a row: the first tried again at once (FIRST_RETRY_MS), and after three, the slow way. */
+/** Stream failures in a row: the first tried again at once (FIRST_RETRY_MS), and after two, the slow way. */
 let failures = 0
 const FIRST_RETRY_MS = 1_500
+/** The stream failed twice and this zone's map size is known: the map is placed by your position meanwhile. */
+const positional = (): boolean => failures >= 2 && knownScale() !== null
 /** A capture is being started: no new one until it is done. */
 let starting = false
+
+/**
+ * The stream gives no pictures, but the map found before in this zone left its size behind: the
+ * minimap follows you, so the map is placed with you in its middle at that size, from where the
+ * engine says you are. Nothing is seen on the screen, so it is drawn whether or not the map is up.
+ */
+function knownScale(): number | null {
+  const region = cfg.value.region
+  const w = world.value
+  if (!region || !w || !display || !basicWidth) return null
+  const perDip = display.scaleFactor
+  const sw = region.width * perDip
+  const sh = region.height * perDip
+  const fit = Math.min(1, PICTURE_PX / Math.max(sw, sh))
+  try {
+    const all = JSON.parse(localStorage.getItem(SCALES_KEY) ?? '{}') as Record<string, number[]>
+    return all[`${w.key}|${Math.max(1, Math.round(sw * fit))}`]?.[0] ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Place the map by where you are (see knownScale); false when it cannot be. */
+function placeByPosition(): boolean {
+  const region = cfg.value.region
+  const w = world.value
+  const ref = reference.value
+  const pos = store.nearby.position
+  const size = knownScale()
+  if (!region || !w || !ref || !pos || !size || !display || ref.key !== w.key) return false
+  const perDip = display.scaleFactor
+  const fit = Math.min(1, PICTURE_PX / Math.max(region.width * perDip, region.height * perDip))
+  const css = region.width / Math.max(1, Math.round(region.width * perDip * fit))
+  const a = size * css * (basicWidth / ref.width)
+  const [u, v] = project(w, pos)
+  const m = [a, 0, innerWidth / 2 - a * u * ref.width, 0, a, innerHeight / 2 - a * v * ref.height]
+  placed.value = { m, at: Date.now() }
+  return true
+}
 
 async function startCapture(): Promise<void> {
   if (!slow) capture.value = 'starting'
@@ -302,11 +346,11 @@ async function retryCapture(): Promise<void> {
       return
     }
     fail(`no screen capture: ${String(err)}`)
-    if (failures >= 3 && !slow) {
+    if (failures >= 2 && !slow && !positional()) {
       slow = true
       note('capture: the stream gives no pictures, taking them the slow way meanwhile')
     }
-    capture.value = slow ? 'slow' : 'failed'
+    capture.value = positional() ? 'position' : slow ? 'slow' : 'failed'
     setTimeout(() => void retryCapture(), slow ? 60_000 : 10_000)
   } finally {
     starting = false
@@ -349,6 +393,10 @@ function snap(): void {
     busy = false
   }
   if (busy || !reference.value || !display || !region) return
+  if (capture.value === 'position' || (failures >= 2 && !slow && capture.value === 'failed')) {
+    if (placeByPosition()) capture.value = 'position'
+    return
+  }
   // Gone a while: fewer pictures, and fewer frames of the screen.
   const idle = !placed.value || Date.now() - placed.value.at > IDLE_AFTER_MS
   setFps(idle ? FPS.idle : FPS.on)
@@ -471,7 +519,7 @@ function draw(): void {
     ctx.setLineDash([])
     ctx.font = '600 11px Inter Variable, Segoe UI, sans-serif'
     ctx.textAlign = 'left'
-    const label = `${W}×${H} · ${found.value ? 'map found' : capture.value === 'on' ? 'looking' : capture.value === 'slow' ? 'looking (slow capture)' : `capture ${capture.value}`}`
+    const label = `${W}×${H} · ${found.value ? 'map found' : capture.value === 'on' ? 'looking' : capture.value === 'slow' ? 'looking (slow capture)' : capture.value === 'position' ? 'placed by your position' : `capture ${capture.value}`}`
     ctx.fillStyle = 'rgba(0,0,0,0.7)'
     ctx.fillRect(4, 4, ctx.measureText(label).width + 10, 18)
     ctx.fillStyle = '#ffffff'

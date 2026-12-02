@@ -23,7 +23,7 @@ export interface GameMapState {
   /** The last thing that went wrong (capture, OpenCV), and when. */
   error?: { at: number; text: string } | null
   /** The screen capture: being started, running, running the slow way (the stream gave no pictures), or not to be had (see the map log). */
-  capture?: 'starting' | 'on' | 'slow' | 'failed'
+  capture?: 'starting' | 'on' | 'slow' | 'position' | 'failed'
   /** Pictures taken since the overlay opened. */
   pictures?: number
   /** What the overlay sees, now and then: a small JPEG (Map V2 shows it). */

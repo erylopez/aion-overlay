@@ -1043,6 +1043,7 @@ export const ES: Record<string, string> = {
   'Points that agree': 'Puntos que coinciden',
   'How well it matches': 'Qué tan bien coincide',
   'Capturing the slow way': 'Capturando por la vía lenta',
+  'No capture: placed by your position': 'Sin captura: ubicado por tu posición',
   'Corridors': 'Corredores',
   "The Abyss's Artifact corridors, back on Mondays, Thursdays and Saturdays at 21:00.": 'Los corredores de Artifact del Abyss: vuelven los lunes, jueves y sábados a las 21:00.',
   '{n} left': 'Faltan {n}',
