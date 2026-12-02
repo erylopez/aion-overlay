@@ -65,7 +65,7 @@ const FIELD_BOSS_NPCS: [u32; 56] = [
 /// aion2_radar.py). 1200039 and 1200041 (Verteron) were also seen opened in
 /// dr89mh/aion2-cube-radar's captures (FINDINGS B5, B9); the rest are that
 /// list's alone. Each zone and version of a cube has its own.
-const CUBE_TEMPLATES: [u32; 26] = [
+const CUBE_TEMPLATES: [u32; 27] = [
     1_000_295, // Basic_HiddenCube_01
     1_000_548, // Basic_HiddenCube_01_V01
     1_000_556, // Basic_HiddenCube_01_V02
@@ -89,6 +89,7 @@ const CUBE_TEMPLATES: [u32; 26] = [
     1_300_754, // E_D1_HiddenCube_01 (Asmodian)
     1_301_199, // E_D1_TreasureBoxRare_002 (Asmodian, V04)
     1_301_200, // E_D1_HiddenCube_02 (Asmodian, V04)
+    1_201_756, // Large Hidden Cube (2026-12-02 log: spawned 11:44 UTC, the one beside the owner)
     1_401_335, // E_HiddenCube_01_006
     1_401_336, // E_HiddenCube_01_007
     3_682_560, // Special_HiddenCube
