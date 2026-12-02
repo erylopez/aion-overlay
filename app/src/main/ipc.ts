@@ -6,6 +6,7 @@ import { dummy } from './dummy.ts'
 import { updater } from './updater.ts'
 import { meterState } from './meter.ts'
 import { applicantStore } from './applicants.ts'
+import { cooldownStore } from './cooldowns.ts'
 import { guild } from './guild.ts'
 import { characterStore } from './characters.ts'
 import { gameMap, regionDisplay } from './gameMap.ts'
@@ -28,6 +29,8 @@ import {
   resizeBossRuns,
   ccDragEnded,
   applicantsDragEnded,
+  cooldownDragEnded,
+  moveCooldown,
   enemiesDragEnded,
   moveTraining,
   resizeTraining,
@@ -166,6 +169,13 @@ export function registerIpc(): void {
   handle('gamemap:saveFeatures', (key, data, col, row) => mapDetail.saveFeatures(key, data, col, row))
   handle('guild:get', () => guild.get())
   handle('guild:refresh', () => guild.refresh())
+  handle('cooldowns:get', () => cooldownStore.all())
+  handle('cooldown:moveTo', (to, skill) => {
+    if (isPoint(to) && Number.isInteger(skill)) moveCooldown(skill, to)
+  })
+  handle('cooldown:dragEnd', (skill) => {
+    if (Number.isInteger(skill)) cooldownDragEnded(skill)
+  })
   handle('applicants:get', () => applicantStore.all())
   handle('applicants:dismiss', (character) => {
     if (Number.isInteger(character)) applicantStore.dismiss(character)

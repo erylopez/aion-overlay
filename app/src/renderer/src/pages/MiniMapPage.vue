@@ -18,7 +18,7 @@ import { bridge } from '@/lib/bridge.ts'
 import { clampTo, cornerResize } from '@/lib/cornerResize.ts'
 import { plural, t } from '@/lib/i18n.ts'
 import { gatherLayers, useGatherables } from '@/lib/gatherables.ts'
-import { highlights, nearestFresh, useLiveNodes } from '@/lib/liveNodes.ts'
+import { highlights, pointTo, useLiveNodes } from '@/lib/liveNodes.ts'
 import { meters } from '@/lib/cubes.ts'
 import { displayName } from '@/lib/petDb.ts'
 import { currentWorld, nearbyPets, useSpawns } from '@/lib/spawns.ts'
@@ -71,7 +71,7 @@ const legend = tracked
 const cubes = computed(() => store.cubes.filter((c) => !isLargeCube(c)).map((c) => c.position))
 const liveList = useLiveNodes()
 const nodePins = computed(() => (cfg.value.gatherables ? highlights(liveList.value, gather.value, worldId.value) : []))
-const fresh = computed(() => (cfg.value.gatherables ? nearestFresh(liveList.value, store.nearby.position) : null))
+const fresh = computed(() => (cfg.value.gatherables && store.settings.gatherables.arrow ? pointTo(liveList.value, store.nearby.position, { priority: store.settings.gatherables.priority, freshFirst: store.settings.gatherables.arrowFresh }) : null))
 const largeCubes = computed(() => store.cubes.filter(isLargeCube).map((c) => c.position))
 /** Gatherables around you (Map page → Gatherables): the pinned ones, or all. */
 const gather = useGatherables()

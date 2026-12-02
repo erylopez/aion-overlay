@@ -16,7 +16,6 @@ import SkullMark from '@/components/SkullMark.vue'
 import WorldMap from '@/components/WorldMap.vue'
 import { bridge } from '@/lib/bridge.ts'
 import { cubeBearings, meters } from '@/lib/cubes.ts'
-import { useEnemyAlarm } from '@/lib/enemyAlarm.ts'
 import { loc, plural, t } from '@/lib/i18n.ts'
 import { panelStyle } from '@/lib/overlayLook.ts'
 import { displayName } from '@/lib/petDb.ts'
@@ -260,8 +259,7 @@ const largePins = computed(() => store.cubes.filter(isLargeCube).map((c) => c.po
 const threats = computed(() => (cfg.value.enemies ? store.enemies.filter((e) => canAttack(e, inAbyss.value)) : []))
 const ENEMY_ROWS = 8
 const cp = (v: number): string => (v >= 1000 ? `${(v / 1000).toFixed(1)}K` : String(v))
-// The alarm is Enemies nearby's: sounded from here while this stands in for that overlay.
-useEnemyAlarm(() => cfg.value.replace && store.settings.enemies.enabled)
+// The enemy alarm is Enemies nearby's own (its widget sounds it).
 
 const death = computed(() => {
   const d = cfg.value.death ? store.pvpStats.death : null

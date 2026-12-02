@@ -33,6 +33,8 @@
 //!                                                     the Hidden Cubes in view (within ~100 m), when they change
 //!   {"type": "nodes", "nodes": [{"id", "template", "position": [x, y], "createdAt": ms | null}]}
 //!                                                     the gathering nodes in view, when they change
+//!   {"type": "skillCast", "skill": 11190000, "ms": 14100}   you used a skill with a cooldown (the skill without its specialization digits)
+//!   {"type": "cooldowns", "list": [[skill, msLeft]]}      the server moved some of your skills' cooldowns (a reset, a reduction)
 //!   {"type": "dps", ...DpsData}                       the meter, when it changes (else every 5 s)
 //!   {"type": "ping", "ms": 42 | null}                 your ping to the game server, when it changes
 //!   {"type": "buffs", "buffs": [{"id", "stacks", "endsAt", "startedAt", "by", "skill", "mine", "debuff", "passive"}]}

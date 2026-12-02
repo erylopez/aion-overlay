@@ -133,6 +133,12 @@ const openFight = (k: PvpKill): void => {
 }
 const fightTitle = (k: PvpKill): string | undefined =>
   k.fight ? t('Show the fight: damage and skills, yours and theirs') : k.mine || k.died ? t('No hits between you were seen before this one') : undefined
+/** The overlays' settings: folded away by default, so the history comes first; remembered. */
+const settingsOpen = ref((() => { try { return localStorage.getItem('pvp.settingsOpen') === '1' } catch { return false } })())
+const toggleSettings = (): void => {
+  settingsOpen.value = !settingsOpen.value
+  try { localStorage.setItem('pvp.settingsOpen', settingsOpen.value ? '1' : '0') } catch { /* private window */ }
+}
 /** The kill feed over the game (its own small window). */
 const hudOpen = computed(() => store.settings.killFeed.open)
 const toggleHud = (): void => void bridge().invoke(hudOpen.value ? 'killfeed:close' : 'killfeed:open')
@@ -146,6 +152,50 @@ const BACKGROUND_HINT = 'At None the text keeps a dark glow, readable on the gam
 
 <template>
   <div class="space-y-3 p-3">
+    <section class="rounded-lg border border-card bg-card px-3">
+      <button type="button" class="flex w-full items-center gap-2 py-2.5 text-left" :aria-expanded="settingsOpen" @click="toggleSettings">
+        <svg viewBox="0 0 16 16" :class="['size-3.5 shrink-0 text-darker transition-transform', settingsOpen && 'rotate-90']" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5" /></svg>
+        <h3 class="text-[11px] font-semibold uppercase tracking-wide text-darker">{{ t('Overlays over the game') }}</h3>
+        <span v-if="hudOpen || store.settings.enemies.enabled" class="ml-auto flex gap-1.5 text-[10px] font-semibold">
+          <span v-if="hudOpen" class="rounded bg-accent/15 px-1.5 text-accent">{{ t('Kill feed') }}</span>
+          <span v-if="store.settings.enemies.enabled" class="rounded bg-accent/15 px-1.5 text-accent">{{ t('Enemies nearby') }}</span>
+        </span>
+      </button>
+      <div v-show="settingsOpen" class="divide-y divide-[color:var(--line)] border-t border-[color:var(--line)]">
+        <SettingRow label="Kill feed" hint="This session's kills and deaths, and each player kill around you as it happens.">
+          <Toggle :model-value="hudOpen" @update:model-value="toggleHud" />
+        </SettingRow>
+        <template v-if="hudOpen">
+          <SettingRow label="Your target" hint="Under the kills and deaths: the player you last targeted, with level, server, class and combat power (enemies in red). For 2 minutes, or until you target another.">
+            <Toggle :model-value="store.settings.killFeed.target" @update:model-value="setKillFeed({ target: $event })" />
+          </SettingRow>
+          <SettingRow label="Kill feed background" :hint="BACKGROUND_HINT">
+            <Slider :model-value="store.settings.killFeed.opacity" :min="0" :max="1" :step="0.05" :format="background" @update:model-value="setKillFeed({ opacity: $event })" />
+          </SettingRow>
+        </template>
+        <SettingRow label="Enemies nearby" hint="Players of the other faction your game has loaded around you, with server, combat power and legion. Hidden while there are none; drag it while this window is open.">
+          <Toggle :model-value="store.settings.enemies.enabled" @update:model-value="setEnemies({ enabled: $event })" />
+        </SettingRow>
+        <template v-if="store.settings.enemies.enabled">
+          <SettingRow label="Enemies on the map" hint="A pin on the map overlay where each enemy was last seen: as they come into view, then as effects and skills land on them. Red when they can attack you (PvP on, or anyone in the Abyss), grey with their PvP off.">
+            <Toggle :model-value="store.settings.enemies.mapPins" @update:model-value="setEnemies({ mapPins: $event })" />
+          </SettingRow>
+          <SettingRow label="Enemies background" :hint="BACKGROUND_HINT">
+            <Slider :model-value="store.settings.enemies.opacity" :min="0" :max="1" :step="0.05" :format="background" @update:model-value="setEnemies({ opacity: $event })" />
+          </SettingRow>
+          <SettingRow label="Sound for an enemy" hint="When one comes into view (the same player at most once a minute).">
+            <Toggle :model-value="store.settings.enemies.sound" @update:model-value="setEnemies({ sound: $event })" />
+          </SettingRow>
+          <template v-if="store.settings.enemies.sound">
+            <SettingRow label="Only enemies with PvP on" hint="The sound only for those who can attack you: with their PvP on, or anyone in the Abyss. The list shows them all, PvP on first, with a PvP mark.">
+              <Toggle :model-value="store.settings.enemies.pvpOnly" @update:model-value="setEnemies({ pvpOnly: $event })" />
+            </SettingRow>
+            <SoundPicker kind="enemy" label="Enemy sound" />
+          </template>
+        </template>
+      </div>
+    </section>
+
     <div class="flex items-center gap-2 text-xs">
       <span class="rounded-md bg-card px-2 py-1"><span class="font-semibold text-green">{{ counts.kills }}</span> kills</span>
       <span class="rounded-md bg-card px-2 py-1"><span class="font-semibold text-danger">{{ counts.deaths }}</span> {{ t('deaths') }}</span>
@@ -262,43 +312,6 @@ const BACKGROUND_HINT = 'At None the text keeps a dark glow, readable on the gam
     <p v-if="!total" class="rounded-lg border border-card bg-card px-3 py-6 text-center text-sm text-darker">
       {{ rift ? t('No kills, deaths or assists of yours in this rift.') : t(filters.find((f) => f.id === filter)?.empty ?? 'No player kills seen yet.') }}
     </p>
-
-    <section class="rounded-lg border border-card bg-card px-3">
-      <h3 class="pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-darker">{{ t('Overlays over the game') }}</h3>
-      <div class="divide-y divide-[color:var(--line)]">
-        <SettingRow label="Kill feed" hint="This session's kills and deaths, and each player kill around you as it happens.">
-          <Toggle :model-value="hudOpen" @update:model-value="toggleHud" />
-        </SettingRow>
-        <template v-if="hudOpen">
-          <SettingRow label="Your target" hint="Under the kills and deaths: the player you last targeted, with level, server, class and combat power (enemies in red). For 2 minutes, or until you target another.">
-            <Toggle :model-value="store.settings.killFeed.target" @update:model-value="setKillFeed({ target: $event })" />
-          </SettingRow>
-          <SettingRow label="Kill feed background" :hint="BACKGROUND_HINT">
-            <Slider :model-value="store.settings.killFeed.opacity" :min="0" :max="1" :step="0.05" :format="background" @update:model-value="setKillFeed({ opacity: $event })" />
-          </SettingRow>
-        </template>
-        <SettingRow label="Enemies nearby" hint="Players of the other faction your game has loaded around you, with server, combat power and legion. Hidden while there are none; drag it while this window is open.">
-          <Toggle :model-value="store.settings.enemies.enabled" @update:model-value="setEnemies({ enabled: $event })" />
-        </SettingRow>
-        <template v-if="store.settings.enemies.enabled">
-          <SettingRow label="Enemies on the map" hint="A pin on the map overlay where each enemy was last seen: as they come into view, then as effects and skills land on them. Red when they can attack you (PvP on, or anyone in the Abyss), grey with their PvP off.">
-            <Toggle :model-value="store.settings.enemies.mapPins" @update:model-value="setEnemies({ mapPins: $event })" />
-          </SettingRow>
-          <SettingRow label="Enemies background" :hint="BACKGROUND_HINT">
-            <Slider :model-value="store.settings.enemies.opacity" :min="0" :max="1" :step="0.05" :format="background" @update:model-value="setEnemies({ opacity: $event })" />
-          </SettingRow>
-          <SettingRow label="Sound for an enemy" hint="When one comes into view (the same player at most once a minute).">
-            <Toggle :model-value="store.settings.enemies.sound" @update:model-value="setEnemies({ sound: $event })" />
-          </SettingRow>
-          <template v-if="store.settings.enemies.sound">
-            <SettingRow label="Only enemies with PvP on" hint="The sound only for those who can attack you: with their PvP on, or anyone in the Abyss. The list shows them all, PvP on first, with a PvP mark.">
-              <Toggle :model-value="store.settings.enemies.pvpOnly" @update:model-value="setEnemies({ pvpOnly: $event })" />
-            </SettingRow>
-            <SoundPicker kind="enemy" label="Enemy sound" />
-          </template>
-        </template>
-      </div>
-    </section>
 
     <p class="text-[11px] text-darkest">
       {{ t('Player kills around you, as the game credits them: the killing blow only, so an assist is not a kill here. Kept until you clear them, across restarts.') }}

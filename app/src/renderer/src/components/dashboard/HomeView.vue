@@ -97,6 +97,7 @@ const overlays = computed<Overlay[]>(() => {
       on: s.killFeed.open,
       set: (on) => void api.invoke(on ? 'killfeed:open' : 'killfeed:close'),
     },
+    { id: 'enemies', name: t('Enemies nearby'), about: t('Players around you, with CP and server'), page: 'pvp', on: s.enemies.enabled, set: flip('enemies', 'enabled') },
     { id: 'merchant', name: t('Merchant pets'), about: t('When you open the Black Cloud shop'), page: 'settings', on: s.hud.merchant, set: flip('hud', 'merchant') },
   ]
 })

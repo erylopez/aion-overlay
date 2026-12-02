@@ -41,9 +41,11 @@ import { join } from 'node:path'
 import { broadcast, registerWindowRoute, send } from './broadcast.ts'
 import { DISPLAY_NAME } from '../shared/app.ts'
 import { settings } from './settings.ts'
+import { cooldownItems, updateCooldowns } from './cooldownConfig.ts'
 import { tracker } from './tracker.ts'
 import type { EventChannels } from '../shared/ipc.ts'
 import type { DetailsSource } from '../shared/meter.ts'
+import type { TrackedSkill } from '../shared/cooldowns.ts'
 import type { Point } from '../shared/settings.ts'
 import type { TimerId } from '../shared/timers.ts'
 
@@ -340,7 +342,7 @@ function panelShown(up: boolean): void {
   // While the panel is up the HUD can be moved: it shows (even when empty) and takes the mouse.
   // Down, back to click-through, so the HUD never catches a click meant for the game.
   setHudEditing(up, false)
-  for (const m of MEASURED) m.panelUp(up)
+  for (const m of allMeasured()) m.panelUp(up)
 }
 
 /**
@@ -798,9 +800,60 @@ const eventToastOverlay = measuredOverlay({
 export const createEventToast = eventToastOverlay.create
 export const resizeEventToast = eventToastOverlay.resize
 
+// ---- cooldown widgets: one small window per tracked skill ----------------------------------------
+
+/** Room around the icon for its glow. */
+const COOLDOWN_PAD = 14
+const cooldownOverlays = new Map<number, ReturnType<typeof measuredOverlay>>()
+const trackedItem = (skill: number): TrackedSkill | undefined => cooldownItems().find((i) => i.skill === skill)
+
+/** Open, close and size the widgets to match the tracked skills (and the master switch). */
+export function syncCooldowns(): void {
+  const cfg = settings.get('cooldowns')
+  for (const [skill, ov] of cooldownOverlays) {
+    if (cfg.enabled && trackedItem(skill)) continue
+    ov.close()
+    cooldownOverlays.delete(skill)
+  }
+  if (!cfg.enabled || !alive(bubble)) return
+  for (const item of cooldownItems()) {
+    let ov = cooldownOverlays.get(item.skill)
+    if (!ov) {
+      const skill = item.skill
+      ov = measuredOverlay({
+        route: `cooldown/${skill}`,
+        enabled: () => settings.get('cooldowns').enabled && !!trackedItem(skill),
+        saved: () => trackedItem(skill)?.position ?? null,
+        fallback: () => {
+          // Side by side along the bottom, in the order they are tracked.
+          const area = screen.getPrimaryDisplay().workArea
+          let x = area.x + 360
+          for (const other of cooldownItems()) {
+            if (other.skill === skill) break
+            x += other.size + 2 * COOLDOWN_PAD + 4
+          }
+          return { x, y: area.y + area.height - 240 }
+        },
+        save: (position) => {
+          updateCooldowns((now) => ({ ...now, items: now.items.map((i) => (i.skill === skill ? { ...i, position } : i)) }))
+        },
+        clickThrough: true,
+      })
+      cooldownOverlays.set(skill, ov)
+    }
+    ov.create()
+    const side = item.size + 2 * COOLDOWN_PAD
+    ov.resize({ width: side, height: side })
+  }
+}
+export const moveCooldown = (skill: number, to: Point): void => cooldownOverlays.get(skill)?.move(to)
+export const cooldownDragEnded = (skill: number): void => cooldownOverlays.get(skill)?.dragEnded()
+/** Every measured overlay, the tracked skills' widgets included. */
+const allMeasured = (): ReturnType<typeof measuredOverlay>[] => [...MEASURED, ...cooldownOverlays.values()]
+
 const MEASURED = [applicantsOverlay, skillsOverlay, miniMapOverlay, buffsOverlay, ccOverlay, enemiesOverlay, trainingOverlay, packetsOverlay, bossRunsOverlay, eventToastOverlay]
 /** The measured overlays that are open. */
-const measuredWins = (): BrowserWindow[] => MEASURED.map((m) => m.win()).filter((w): w is BrowserWindow => w !== null)
+const measuredWins = (): BrowserWindow[] => allMeasured().map((m) => m.win()).filter((w): w is BrowserWindow => w !== null)
 
 // ---- details ----------------------------------------------------------------------------------
 
@@ -909,10 +962,10 @@ export function timerBarDragEnded(): void {
 
 // ---- unified HUD ----------------------------------------------------------------------------
 
-/** The Unified HUD is on and stands in for the timer bar, Enemies nearby and the Boss Runs list. */
+/** The Unified HUD is on and stands in for the timer bar and the Boss Runs list (Enemies nearby has its own switch). */
 const replaced = (): boolean => settings.get('unified').enabled && settings.get('unified').replace
 const timerBarOn = (): boolean => settings.get('timerBar').enabled && !replaced()
-const enemiesOn = (): boolean => settings.get('enemies').enabled && !replaced()
+const enemiesOn = (): boolean => settings.get('enemies').enabled
 const bossRunsOn = (): boolean => settings.get('bossRuns').enabled && !replaced()
 
 /** Its top centre: it grows and shrinks around this point, so the bar stays where it was put. */
@@ -1064,7 +1117,7 @@ function restoreHidden(): void {
   refreshMeter()
   refreshTimerBar()
   refreshUnified()
-  for (const m of MEASURED) m.refresh()
+  for (const m of allMeasured()) m.refresh()
 }
 
 /** Alt+Shift+E: every overlay off, or back on. The dashboard is left as it is. True when off. */
@@ -1151,6 +1204,7 @@ export function applyWindowSettings(): void {
   else if (alive(bubble)) createEnemies()
   if (!settings.get('applicants').enabled) applicantsOverlay.close()
   else if (alive(bubble)) createApplicants()
+  syncCooldowns()
   if (!bossRunsOn()) bossRunsOverlay.close()
   else if (alive(bubble)) createBossRuns()
   if (!eventToastEnabled()) eventToastOverlay.close()
@@ -1179,7 +1233,7 @@ export function applyWindowSettings(): void {
  */
 export function closeOverlays(): void {
   for (const win of [bubble, hud, merchant, meter, killFeed, timerBar, unified]) if (alive(win)) win.destroy()
-  for (const m of MEASURED) m.close()
+  for (const m of allMeasured()) m.close()
   bubble = null
   hud = null
   merchant = null
@@ -1219,6 +1273,12 @@ export function rebuildWindow(win: BrowserWindow): string | null {
     merchant = null
     showMerchant()
     return 'merchant'
+  }
+  for (const [skill, m] of cooldownOverlays) {
+    if (win !== m.win()) continue
+    m.close()
+    syncCooldowns()
+    return `cooldown/${skill}`
   }
   for (const [m, route] of [[applicantsOverlay, 'applicants'], [skillsOverlay, 'skills'], [miniMapOverlay, 'minimap'], [buffsOverlay, 'buffs'], [ccOverlay, 'cc'], [enemiesOverlay, 'enemies'], [trainingOverlay, 'training'], [packetsOverlay, 'packets'], [bossRunsOverlay, 'bossruns'], [eventToastOverlay, 'eventtoast']] as const) {
     if (win !== m.win()) continue

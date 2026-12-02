@@ -22,6 +22,7 @@ import SkillsPage from './pages/SkillsPage.vue'
 import TimerBarPage from './pages/TimerBarPage.vue'
 import UnifiedPage from './pages/UnifiedPage.vue'
 import PacketsPage from './pages/PacketsPage.vue'
+import CooldownPage from './pages/CooldownPage.vue'
 import PanelPage from './pages/PanelPage.vue'
 import { useApp } from './stores/app.ts'
 
@@ -47,6 +48,7 @@ onMounted(() => void store.init())
   <BossRunsPage v-else-if="page === 'bossruns'" />
   <EventToastPage v-else-if="page === 'eventtoast'" />
   <ApplicantsPage v-else-if="page === 'applicants'" />
+  <CooldownPage v-else-if="page.startsWith('cooldown/')" :skill="Number(page.slice(9))" />
   <TrainingPage v-else-if="page === 'training'" />
   <PacketsPage v-else-if="page === 'packets'" />
   <GameMapPage v-else-if="page === 'gamemap'" />

@@ -86,6 +86,7 @@ function guildSample(): unknown {
 const data: Record<string, () => unknown> = {
   'guild:get': guildSample,
   'applicants:get': () => applicants,
+  'cooldowns:get': () => ({}),
   'settings:all': () => settings,
   'tracker:get': tracker,
   // Odyle energy 610 (+45 charged) as of an hour ago: what the HUD's energy figure works from.

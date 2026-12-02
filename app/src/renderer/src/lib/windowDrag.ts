@@ -12,9 +12,11 @@ import { bridge } from './bridge.ts'
 const CLICK_SLOP = 4
 
 export interface WindowDragOptions {
-  move: 'applicants:moveTo' | 'bubble:moveTo' | 'unified:moveTo' | 'hud:moveTo' | 'merchant:moveTo' | 'meter:moveTo' | 'killfeed:moveTo' | 'timerbar:moveTo' | 'details:moveTo' | 'skills:moveTo' | 'minimap:moveTo' | 'buffs:moveTo' | 'cc:moveTo' | 'enemies:moveTo' | 'bossruns:moveTo' | 'training:moveTo'
-  end: 'applicants:dragEnd' | 'bubble:dragEnd' | 'unified:dragEnd' | 'hud:dragEnd' | 'merchant:dragEnd' | 'meter:dragEnd' | 'killfeed:dragEnd' | 'timerbar:dragEnd' | 'details:dragEnd' | 'skills:dragEnd' | 'minimap:dragEnd' | 'buffs:dragEnd' | 'cc:dragEnd' | 'enemies:dragEnd' | 'bossruns:dragEnd' | 'training:dragEnd'
+  move: 'cooldown:moveTo' | 'applicants:moveTo' | 'bubble:moveTo' | 'unified:moveTo' | 'hud:moveTo' | 'merchant:moveTo' | 'meter:moveTo' | 'killfeed:moveTo' | 'timerbar:moveTo' | 'details:moveTo' | 'skills:moveTo' | 'minimap:moveTo' | 'buffs:moveTo' | 'cc:moveTo' | 'enemies:moveTo' | 'bossruns:moveTo' | 'training:moveTo'
+  end: 'cooldown:dragEnd' | 'applicants:dragEnd' | 'bubble:dragEnd' | 'unified:dragEnd' | 'hud:dragEnd' | 'merchant:dragEnd' | 'meter:dragEnd' | 'killfeed:dragEnd' | 'timerbar:dragEnd' | 'details:dragEnd' | 'skills:dragEnd' | 'minimap:dragEnd' | 'buffs:dragEnd' | 'cc:dragEnd' | 'enemies:dragEnd' | 'bossruns:dragEnd' | 'training:dragEnd'
   onClick?: () => void
+  /** Told to main with each move and the end: which of several windows of one kind this is. */
+  key?: number
 }
 
 export function windowDrag(opts: WindowDragOptions): {
@@ -22,6 +24,9 @@ export function windowDrag(opts: WindowDragOptions): {
   onPointerUp: (e: PointerEvent) => void
 } {
   const api: Bridge = bridge()
+  // The windows of one kind (a cooldown widget per skill) pass their key along.
+  const send = (channel: WindowDragOptions['move'] | WindowDragOptions['end'], point?: { x: number; y: number }): Promise<unknown> =>
+    (api.invoke as unknown as (c: string, ...args: unknown[]) => Promise<unknown>)(channel, ...(point ? [point] : []), ...(opts.key !== undefined ? [opts.key] : []))
   /** A press this window saw, whose release it is waiting for. */
   let pressed = false
 
@@ -41,7 +46,7 @@ export function windowDrag(opts: WindowDragOptions): {
 
     const flush = (): void => {
       frame = 0
-      if (last) void api.invoke(opts.move, { x: last.screenX - grabX, y: last.screenY - grabY })
+      if (last) void send(opts.move, { x: last.screenX - grabX, y: last.screenY - grabY })
     }
     const onMove = (ev: PointerEvent): void => {
       if (!dragging && Math.hypot(ev.screenX - startX, ev.screenY - startY) < CLICK_SLOP) return
@@ -60,7 +65,7 @@ export function windowDrag(opts: WindowDragOptions): {
       if (dragging) {
         last = ev
         flush()
-        void api.invoke(opts.end)
+        void send(opts.end)
       } else if (ev.type === 'pointerup') {
         opts.onClick?.()
       }

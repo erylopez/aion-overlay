@@ -17,6 +17,8 @@ pub const OP_MAP_LOAD: [u8; 2] = [0x21, 0x36];
 pub const OP_TELEPORT: [u8; 2] = [0x23, 0x36];
 pub const OP_CASTS: [[u8; 2]; 2] = [[0x02, 0x38], [0x03, 0x38]];
 pub const OP_EFFECTS: [[u8; 2]; 2] = [[0x2A, 0x38], [0x2B, 0x38]];
+/// `47 38 <count u8> <skill u32, ms left varint>...`: your skills' running cooldowns, as they move.
+pub const OP_COOLDOWNS: [u8; 2] = [0x47, 0x38];
 pub const OP_SELF: [u8; 2] = [0x33, 0x36];
 pub const OP_ITEM: [u8; 2] = [0x1B, 0x56];
 pub const OP_FIELD_BOSSES: [u8; 2] = [0x01, 0x91];
@@ -326,6 +328,79 @@ pub fn cast(frame: &[u8]) -> Option<(u32, f32, f32)> {
     let b = OP_CASTS.iter().find_map(|&op| body(frame, op))?;
     let (actor, n) = varint(b, 0)?;
     (n + 6..(b.len().saturating_sub(12)).min(n + 24)).find_map(|off| place_at(b, off).map(|(x, y)| (actor, x, y)))
+}
+
+/// A skill used: who, which (the full code, with its specialization digits) and the cooldown the
+/// server set for it, reductions included (0 for a hit of a skill and the like).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SkillCast {
+    pub actor: u32,
+    pub skill: u32,
+    pub cooldown_ms: u32,
+}
+
+/// A varint at `*at`, moving it on.
+fn varint_next(b: &[u8], at: &mut usize) -> Option<u32> {
+    let (v, n) = varint(b, *at)?;
+    *at += n;
+    Some(v)
+}
+
+/// `02 38 <actor varint> <flags u8> <skill u32> <u8> [u8 if flags & 1] <target: flags u8, entity
+/// varint, [u32 if its flags & 1], yaw f32, [x y z f32 if its flags & 2]> <varint> <u8> [varint if
+/// flags & 2] <cooldown ms varint>`. The layout is Spellbook's (taylorjohannsen/taelorias-spellbook-aion2-cooldown-tracker,
+/// MIT), checked here on the Gladiator's 2026-11-25 log: Leaping Slam, 14.1 s.
+pub fn skill_cast(frame: &[u8]) -> Option<SkillCast> {
+    let b = body(frame, [0x02, 0x38])?;
+    let mut at = 0;
+    let actor = varint_next(b, &mut at)?;
+    let flags = *b.get(at)?;
+    at += 1;
+    let skill = u32_at(b, at).filter(|s| (1..300_000_000).contains(s))?;
+    at += 5;
+    if flags & 1 != 0 {
+        at += 1;
+    }
+    let target_flags = *b.get(at)?;
+    at += 1;
+    varint_next(b, &mut at)?;
+    if target_flags & 1 != 0 {
+        at += 4;
+    }
+    at += 4;
+    if target_flags & 2 != 0 {
+        at += 12;
+    }
+    varint_next(b, &mut at)?;
+    at += 1;
+    if flags & 2 != 0 {
+        varint_next(b, &mut at)?;
+    }
+    let cooldown_ms = varint_next(b, &mut at).filter(|&ms| ms <= 3_600_000)?;
+    Some(SkillCast { actor, skill, cooldown_ms })
+}
+
+/// `47 38`: the cooldowns running on your skills, (skill, ms left); 0 left is one that ended or was reset.
+pub fn skill_cooldowns(frame: &[u8]) -> Option<Vec<(u32, u32)>> {
+    let b = body(frame, OP_COOLDOWNS)?;
+    let count = *b.first()? as usize;
+    if !(1..=64).contains(&count) {
+        return None;
+    }
+    let mut at = 1;
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        let skill = u32_at(b, at).filter(|s| (1..300_000_000).contains(s))?;
+        at += 4;
+        let left = varint_next(b, &mut at).filter(|&ms| ms <= 3_600_000)?;
+        out.push((skill, left));
+    }
+    Some(out)
+}
+
+/// A skill without its specialization digits (the last four): the id the skill bar and the app use.
+pub fn base_skill(skill: u32) -> u32 {
+    skill / 10_000 * 10_000
 }
 
 /// The target of a `02 38` / `03 38` cast: `<caster varint> 00 <target varint>`. The place

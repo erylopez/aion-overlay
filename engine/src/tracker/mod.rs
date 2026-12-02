@@ -168,6 +168,8 @@ pub struct Tracker {
     named: HashMap<u32, (String, u16, Option<String>)>,
     /// Players of the other faction in view: in on `45 36`, out on `42 36` or a new zone.
     enemies: HashMap<u32, p::Player>,
+    /// When each of your skills' cooldowns ends (epoch ms), as last told: what a `47 38` is compared with.
+    skill_ends: HashMap<u32, i64>,
     /// Where each enemy in view was last seen, game (x, y): their arrival, then the effects and
     /// casts that land on them.
     enemy_places: HashMap<u32, (f32, f32)>,
@@ -247,6 +249,7 @@ impl Tracker {
             named: HashMap::new(),
             enemies: HashMap::new(),
             enemy_places: HashMap::new(),
+            skill_ends: HashMap::new(),
             enemies_moved_ms: 0,
             cards,
             card_tick: 0,
@@ -654,6 +657,31 @@ impl Tracker {
         self.store.characters.get(name)?.server.and_then(p::server_faction)
     }
 
+    /// Your skills' cooldowns moved (the server's word, after reductions and resets): told on only
+    /// when they differ from what a cast set, so a list that comes every second says nothing new.
+    fn skill_cooldowns(&mut self, ts: i64, list: &[(u32, u32)]) {
+        let mut moved = Vec::new();
+        for &(full, left) in list {
+            let skill = p::base_skill(full);
+            let ends = ts + i64::from(left);
+            match self.skill_ends.get(&skill) {
+                Some(&known) if (known - ends).abs() <= 400 => {}
+                None if left == 0 => {}
+                _ => {
+                    if left == 0 {
+                        self.skill_ends.remove(&skill);
+                    } else {
+                        self.skill_ends.insert(skill, ends);
+                    }
+                    moved.push(json!([skill, left]));
+                }
+            }
+        }
+        if !moved.is_empty() {
+            (self.emit)(json!({ "type": "cooldowns", "ts": ts, "list": moved }));
+        }
+    }
+
     fn enemies_changed(&self, ts: i64) {
         let mut list: Vec<&p::Player> = self.enemies.values().collect();
         list.sort_by(|a, b| a.name.cmp(&b.name));
@@ -884,7 +912,17 @@ impl Tracker {
                     }
                 }
             }
+            p::OP_COOLDOWNS => {
+                if let Some(list) = p::skill_cooldowns(f) {
+                    self.skill_cooldowns(ts, &list);
+                }
+            }
             op if p::OP_CASTS.contains(&op) => {
+                if let Some(c) = p::skill_cast(f).filter(|c| c.cooldown_ms > 0 && Some(c.actor) == self.me()) {
+                    let skill = p::base_skill(c.skill);
+                    self.skill_ends.insert(skill, ts + i64::from(c.cooldown_ms));
+                    (self.emit)(json!({ "type": "skillCast", "ts": ts, "skill": skill, "ms": c.cooldown_ms }));
+                }
                 // Your casts give where their target is: only a guess at where you
                 // are, taken when nothing better is known or it is far from it.
                 if let Some((actor, x, y)) = p::cast(f) {
@@ -1932,6 +1970,34 @@ mod tests {
         assert!(t.cubes().as_array().unwrap().is_empty());
         let reported = events.lock().unwrap().iter().filter(|e| e["type"] == "cubes").count();
         assert_eq!(reported, 2, "once in view, once opened");
+    }
+
+    fn hex_frame(h: &str) -> Vec<u8> {
+        let b: Vec<u8> = (0..h.len()).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap()).collect();
+        let n = b.len() + 2;
+        let mut out = vec![(n & 0x7f) as u8 | 0x80, (n >> 7) as u8];
+        out.extend(b);
+        out
+    }
+
+    /// The Gladiator's 2026-11-25 log: a Leaping Slam of hers (14.1 s) and, 2.5 s later, the
+    /// server's list of running cooldowns.
+    #[test]
+    fn your_skills_cooldowns_are_told_from_casts_and_the_servers_list() {
+        let (mut t, events) = tracker();
+        t.self_entity = Some(3241);
+        t.frame(1000, &hex_frame("0238a9190072bfaa0035029dab0105e9b4421d2398c64cc4a44600142546d07f01946e"));
+        // Someone else's cast of the same kind: not yours.
+        t.frame(1100, &hex_frame("0238aa190072bfaa0035029dab0105e9b4421d2398c64cc4a44600142546d07f01946e"));
+        let list = "47381c6041ae00004d0400000077230000004e040000007cc54a000050a9ab008c8c0324d9a700000075a80000f0beaa00fa4c605fa900c69d02e008ad00d8fb0230ccad00eeb40140f3ad0084fe02801eac0000d070aa0000d0ffa70000107ead0000f04da80000e026a8000000e6aa0000e097aa00009045ac0000a06cac00000057ad000020c3a80000109ca80000808fae0000100dab0000";
+        t.frame(3500, &hex_frame(list));
+        let ev = events.lock().unwrap();
+        let casts: Vec<_> = ev.iter().filter(|e| e["type"] == "skillCast").collect();
+        assert_eq!(casts.len(), 1);
+        assert_eq!((&casts[0]["skill"], &casts[0]["ms"]), (&json!(11_190_000), &json!(14_100)));
+        let moved = ev.iter().find(|e| e["type"] == "cooldowns").expect("the list moves some cooldowns");
+        // Leaping Slam was told by its cast: 14.1 s from 1.0 s ends at 15.1 s, the list's 9.85 s left from 3.5 s at 13.35 s.
+        assert!(moved["list"].as_array().unwrap().iter().any(|e| e[0] == json!(11_250_000) && e[1] == json!(50_700)));
     }
 
     #[test]

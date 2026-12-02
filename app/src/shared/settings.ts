@@ -4,6 +4,7 @@
  */
 
 import { APPLICANTS_HIDE } from './applicants.ts'
+import { COOLDOWN_SIZE, MAX_CHARGES, MAX_TRACKED, READY_STYLES, type CharacterCooldowns, type ReadyStyle, type TrackedSkill } from './cooldowns.ts'
 import { BOSS_RUNS, DEFAULT_LOW_PRIORITY } from './bossRuns.ts'
 import type { Lang } from './i18n.ts'
 import { DUMMY_DAMAGE_GOALS, DUMMY_LIMITS, type DummyGoal } from './dummy.ts'
@@ -116,7 +117,8 @@ export interface Settings {
   }
 
   /** Gatherables pinned on the Gatherables page: the maps show only these (all of them while none is). */
-  gatherables: { pinned: string[] }
+  /** pinned: the only ones the maps show (none: all). priority: the ones the arrow points to first. arrow: show it; arrowFresh: a node that just respawned before a nearer one. */
+  gatherables: { pinned: string[]; priority: string[]; arrow: boolean; arrowFresh: boolean }
 
   /** Where the Black Cloud Merchant window sits (top-left, screen DIPs); null = top centre. */
   merchantWindow: Point | null
@@ -134,6 +136,8 @@ export interface Settings {
    * left out of that count.
    */
   /** Join requests to your party: a widget that comes up when someone applies. */
+  /** Cooldowns: one floating icon per tracked skill; what is tracked is kept per character (`characterId` keys). */
+  cooldowns: { enabled: boolean; style: ReadyStyle; tenths: boolean; characters: Record<string, CharacterCooldowns> }
   applicants: { enabled: boolean; position: Point | null; opacity: number; collapsed: boolean; /** Seconds it stays after the last application. */ hideAfter: number }
   bossRuns: { enabled: boolean; position: Point | null; opacity: number; windowMinutes: number; rows: number; collapsed: boolean; scale: number; aliveMin: number; ignoreLow: boolean; lowPriority: number[] }
 
@@ -373,7 +377,7 @@ export const SETTINGS_DEFAULTS: Settings = {
   },
   minimap: { enabled: false, position: null, size: 260, height: null, opacity: 0.92, zoom: 6, collapsed: false, gatherables: false },
   mapPage: { needed: false, cubes: true, gatherables: false, hiddenPets: [] },
-  gatherables: { pinned: [] },
+  gatherables: { pinned: [], priority: [], arrow: true, arrowFresh: false },
   gameMap: { enabled: false, region: null, gatherables: true, pets: true, cubes: true, enemies: true, showArea: false },
   merchantWindow: null,
   detailsWindow: null,
@@ -385,6 +389,7 @@ export const SETTINGS_DEFAULTS: Settings = {
     enemies: true, bosses: true, guild: true, clock: false, odyle: true, runsPinned: false, replace: true,
   },
   muted: false,
+  cooldowns: { enabled: true, style: 'glow', tenths: true, characters: {} },
   applicants: { enabled: true, position: null, opacity: 0.85, collapsed: false, hideAfter: 60 },
   bossRuns: { enabled: false, position: null, opacity: 0.85, windowMinutes: 15, rows: 5, collapsed: false, scale: 1, aliveMin: 0, ignoreLow: true, lowPriority: DEFAULT_LOW_PRIORITY },
   killFeed: { open: false, position: null, opacity: 0.9, collapsed: false, target: true, width: null, height: null },
@@ -537,6 +542,9 @@ export function normalise<K extends SettingKey>(key: K, value: unknown): Setting
       const v = (value ?? {}) as Partial<Settings['gatherables']>
       return {
         pinned: Array.isArray(v.pinned) ? [...new Set(v.pinned.filter((id) => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id)))].slice(0, 100) : [],
+        priority: Array.isArray(v.priority) ? [...new Set(v.priority.filter((id) => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id)))].slice(0, 100) : [],
+        arrow: bool(v.arrow, d.gatherables.arrow),
+        arrowFresh: bool(v.arrowFresh, d.gatherables.arrowFresh),
       } as Settings[K]
     }
     case 'timerBar': {
@@ -578,6 +586,39 @@ export function normalise<K extends SettingKey>(key: K, value: unknown): Setting
         odyle: bool(v.odyle, u.odyle),
         runsPinned: bool(v.runsPinned, u.runsPinned),
         replace: bool(v.replace, u.replace),
+      } as Settings[K]
+    }
+    case 'cooldowns': {
+      const v = (value ?? {}) as Partial<Settings['cooldowns']>
+      const skill = (n: unknown): number | null => (typeof n === 'number' && Number.isInteger(n) && n >= 10_000_000 && n < 200_000_000 ? Math.floor(n / 10_000) * 10_000 : null)
+      const one = (raw: unknown): CharacterCooldowns => {
+        const c = (raw ?? {}) as Partial<CharacterCooldowns>
+        const taken = new Set<number>()
+        const items: TrackedSkill[] = []
+        for (const r of Array.isArray(c.items) ? c.items : []) {
+          const it = (r ?? {}) as Partial<TrackedSkill>
+          const s = skill(it.skill)
+          if (s === null || taken.has(s) || items.length >= MAX_TRACKED) continue
+          taken.add(s)
+          const pos = it.position as Partial<Point> | null | undefined
+          items.push({
+            skill: s,
+            charges: Math.round(num(it.charges, 1, MAX_CHARGES, 1)),
+            size: Math.round(num(it.size, COOLDOWN_SIZE[0], COOLDOWN_SIZE[1], 56)),
+            position: pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) ? { x: Math.round(pos.x as number), y: Math.round(pos.y as number) } : null,
+          })
+        }
+        return { items, seen: [...new Set((Array.isArray(c.seen) ? c.seen : []).map(skill).filter((s): s is number => s !== null))].slice(0, 60) }
+      }
+      const characters: Record<string, CharacterCooldowns> = {}
+      for (const [key, raw] of Object.entries(v.characters && typeof v.characters === 'object' ? v.characters : {}).slice(0, 60)) {
+        if (/^\d{3,5}:.{1,40}$/.test(key)) characters[key] = one(raw)
+      }
+      return {
+        enabled: bool(v.enabled, d.cooldowns.enabled),
+        style: (READY_STYLES as readonly string[]).includes(v.style as string) ? (v.style as ReadyStyle) : d.cooldowns.style,
+        tenths: bool(v.tenths, d.cooldowns.tenths),
+        characters,
       } as Settings[K]
     }
     case 'applicants': {

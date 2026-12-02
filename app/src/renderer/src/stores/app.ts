@@ -5,6 +5,8 @@
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, toRaw } from 'vue'
 import { SETTINGS_DEFAULTS, type SettingKey, type Settings } from '@shared/settings.ts'
+import { characterId } from '@shared/characters.ts'
+import { NO_CHARACTER, type CharacterCooldowns, type CooldownState } from '@shared/cooldowns.ts'
 import { MAX_LEVEL, pvpSummary, NO_NEARBY, type Cube, type Enemy, type GatherNode, type Nearby, type TargetPlayer, type Pet, type ShopStock, type SoulToast, type TrackerStatus } from '@shared/tracker.ts'
 import { kinaPerHour, kinaSeries, NO_KINA, type KinaSession } from '@shared/kina.ts'
 import { NO_ABYSS, type AbyssSession, type RiftFarm } from '@shared/abyss.ts'
@@ -52,6 +54,12 @@ export const useApp = defineStore('app', () => {
   const cubes = ref<Cube[]>([])
   /** The gathering nodes in view. */
   const nodes = ref<GatherNode[]>([])
+  /** When each tracked skill's charges in use come back. */
+  const cooldowns = ref<CooldownState>({})
+  /** The character playing, as the key its Cooldowns settings are kept under; null until known. */
+  const cooldownKey = computed(() => (status.value?.character && status.value.server ? characterId(status.value.server, status.value.character) : null))
+  /** What that character tracks. */
+  const myCooldowns = computed<CharacterCooldowns>(() => (cooldownKey.value && settings.value?.cooldowns.characters[cooldownKey.value]) || NO_CHARACTER)
   const enemies = ref<Enemy[]>([])
   const target = ref<TargetPlayer | null>(null)
   /** What is on your character (while the buffs overlay is on). */
@@ -159,6 +167,7 @@ export const useApp = defineStore('app', () => {
     api.on('tracker:pvpSummary', (s) => (pvpStats.value = s))
     api.on('tracker:cubes', (c) => (cubes.value = c))
     api.on('tracker:nodes', (n) => (nodes.value = n))
+    api.on('cooldowns:changed', (c) => (cooldowns.value = c))
     api.on('tracker:enemies', (e) => (enemies.value = e))
     api.on('tracker:target', (t) => (target.value = t))
     api.on('buffs:list', (b) => (buffs.value = b))
@@ -180,6 +189,7 @@ export const useApp = defineStore('app', () => {
     pvpStats.value = t.pvpSummary ?? pvpSummary(t.pvp)
     cubes.value = t.cubes
     nodes.value = t.nodes
+    cooldowns.value = await api.invoke('cooldowns:get')
     enemies.value = t.enemies
     target.value = t.target
     petMap.value = new Map(t.pets.map((p) => [p.id, p]))
@@ -224,7 +234,7 @@ export const useApp = defineStore('app', () => {
   }
 
   return {
-    settings, applicants, guild, nodes, status, pets, toasts, fighting, collectionView, shop, kina, kinaRate, kinaTimeline, abyss, abyssRate, abyssTimeline, rifts, alerting, timerFocus, fieldBosses, characters, guildEvents, pvpStats, cubes, enemies, target, buffs, hudEditing, panelVisible, ready, sessionSouls, recentPets, openPetId, nearby,
+    settings, applicants, guild, nodes, cooldowns, cooldownKey, myCooldowns, status, pets, toasts, fighting, collectionView, shop, kina, kinaRate, kinaTimeline, abyss, abyssRate, abyssTimeline, rifts, alerting, timerFocus, fieldBosses, characters, guildEvents, pvpStats, cubes, enemies, target, buffs, hudEditing, panelVisible, ready, sessionSouls, recentPets, openPetId, nearby,
     init, set, setHud, togglePin, openPet, hiddenPet,
   }
 })

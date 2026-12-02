@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bridge } from '@/lib/bridge.ts'
 import { gatherLayers, useGatherables } from '@/lib/gatherables.ts'
-import { highlights, nearestFresh, useLiveNodes } from '@/lib/liveNodes.ts'
+import { highlights, pointTo, useLiveNodes } from '@/lib/liveNodes.ts'
 import { currentWorld, mapImage, nearbyPets, project, useSpawns } from '@/lib/spawns.ts'
 import { useApp } from '@/stores/app.ts'
 import MapVision from '@/workers/mapVision.ts?worker'
@@ -612,8 +612,8 @@ function draw(): void {
       ctx.stroke()
     }
   }
-  // The nearest node that just respawned (else the nearest up): its name, how far and an arrow to it, along the bottom.
-  const near = cfg.value.gatherables ? nearestFresh(liveNodeList.value, store.nearby.position) : null
+  // The nearest node that just respawned (else the nearest up; the settings set what comes first): its name, how far and an arrow to it, along the bottom.
+  const near = cfg.value.gatherables && store.settings.gatherables.arrow ? pointTo(liveNodeList.value, store.nearby.position, { priority: store.settings.gatherables.priority, freshFirst: store.settings.gatherables.arrowFresh }) : null
   if (near) {
     const text = near.live.fresh ? `${near.live.name} spawned` : near.live.name
     const dist = `${Math.round(near.distance / 100)} m ${near.direction}`

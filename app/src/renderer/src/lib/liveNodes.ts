@@ -43,15 +43,26 @@ export interface NodeBearing {
   angle: number
 }
 
-/** The node to point at: the nearest that just respawned, else the nearest that is up; null without one, or without your position. */
-export function nearestFresh(list: LiveNode[], you: [number, number] | null): NodeBearing | null {
+export interface PointOptions {
+  /** Resources (ids) pointed at before any other, whatever the distance. */
+  priority: string[]
+  /** A node that just respawned before a nearer one. */
+  freshFirst: boolean
+}
+
+/**
+ * The node to point at: among the priority resources when one is up, then (if asked) one that just
+ * respawned, and the nearest of those. Null without a node, or without your position.
+ */
+export function pointTo(list: LiveNode[], you: [number, number] | null, opts: PointOptions): NodeBearing | null {
   if (!you) return null
   let best: NodeBearing | null = null
   for (const live of list) {
     const dx = live.node.position[0] - you[0]
     const dy = live.node.position[1] - you[1]
     const distance = Math.hypot(dx, dy)
-    if (best && (best.live.fresh && !live.fresh || (best.live.fresh === live.fresh && distance >= best.distance))) continue
+    const rank = (n: LiveNode): number => (n.gatherId && opts.priority.includes(n.gatherId) ? 2 : 0) + (opts.freshFirst && n.fresh ? 1 : 0)
+    if (best && (rank(best.live) > rank(live) || (rank(best.live) === rank(live) && distance >= best.distance))) continue
     const angle = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360
     best = { live, distance, direction: COMPASS[Math.round(angle / 45) % 8]!, angle }
   }

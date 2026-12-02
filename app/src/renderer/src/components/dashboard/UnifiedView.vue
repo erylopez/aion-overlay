@@ -170,7 +170,7 @@ const BUTTON_ICONS = [
       </Section>
 
       <Section title="Widgets and sound">
-        <SettingRow label="Hide the widgets it replaces" hint="Keeps the timer bar, the Enemies overlay and the Boss Runs list closed while the Unified HUD is on, since the bar shows the same things. The enemy sound still plays.">
+        <SettingRow label="Hide the widgets it replaces" hint="Keeps the timer bar and the Boss Runs list closed while the Unified HUD is on, since the bar shows the same things. The Enemies nearby widget has its own switch (PvP page, Home) and stays up when it is on.">
           <Toggle :model-value="cfg.replace" @update:model-value="set({ replace: $event })" />
         </SettingRow>
         <SettingRow label="Mute every sound" hint="Cubes, enemies and the timers' chime: the same switch as the speaker on the bar.">
