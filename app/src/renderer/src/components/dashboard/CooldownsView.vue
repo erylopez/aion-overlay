@@ -82,9 +82,15 @@ const classChoices = SKILL_CLASSES.map((c) => ({ id: c.prefix, label: c.name }))
     <div v-if="!store.cooldownsReady || !character" class="mb-6 flex gap-3 rounded-xl border border-yellow/40 bg-yellow/10 px-4 py-3" role="alert">
       <svg viewBox="0 0 16 16" class="mt-0.5 size-4 shrink-0 text-yellow" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 1.5 13.5h13zM8 6.5v3.2M8 11.6h.01" /></svg>
       <div class="text-sm leading-snug">
-        <div class="font-medium text-yellow">{{ t('The app does not know which character is yours yet') }}</div>
-        <p class="mt-0.5 text-dark">{{ t('Use any skill in game: the app learns from it. If nothing changes, go back to the character selection screen and enter the game with your character again.') }}</p>
-        <p class="mt-1 text-xs text-darker">{{ t('Needed only once each time the app is started while you are already in game. Starting the app before you log in, it never is.') }}</p>
+        <template v-if="!character">
+          <div class="font-medium text-yellow">{{ t('The app does not know which character you are playing') }}</div>
+          <p class="mt-0.5 text-dark">{{ t('Go back to the character selection screen and enter the game with your character again. Using a skill is not enough: only a login tells the app who you are.') }}</p>
+          <p class="mt-1 text-xs text-darker">{{ t('Needed once: from then on the app remembers your character, also after it is restarted.') }}</p>
+        </template>
+        <template v-else>
+          <div class="font-medium text-yellow">{{ t('Waiting for a skill of yours') }}</div>
+          <p class="mt-0.5 text-dark">{{ t('Use any skill in game: the app learns from it which one of the characters on screen is yours. If nothing changes, enter the game again from the character selection screen.') }}</p>
+        </template>
       </div>
     </div>
 
@@ -119,7 +125,7 @@ const classChoices = SKILL_CLASSES.map((c) => ({ id: c.prefix, label: c.name }))
           <div class="truncate text-sm font-medium">{{ skillName(it.skill) }}</div>
           <div class="text-[11px] tabular-nums text-darker">{{ it.skill }}</div>
         </div>
-        <label class="flex items-center gap-2 text-xs text-darker" :title="t('Uses it holds at once, each back on its own cooldown')">
+        <label class="flex shrink-0 items-center gap-2 text-xs text-darker" :title="t('Uses it holds at once, each back on its own cooldown')">
           {{ t('Charges') }}
           <span class="inline-flex items-center overflow-hidden rounded-md border border-light">
             <button type="button" class="size-7 hover:bg-dark disabled:opacity-40" :disabled="it.charges <= 1" @click="patch(it.skill, { charges: it.charges - 1 })">−</button>
@@ -127,11 +133,11 @@ const classChoices = SKILL_CLASSES.map((c) => ({ id: c.prefix, label: c.name }))
             <button type="button" class="size-7 hover:bg-dark disabled:opacity-40" :disabled="it.charges >= MAX_CHARGES" @click="patch(it.skill, { charges: it.charges + 1 })">+</button>
           </span>
         </label>
-        <label class="flex w-44 items-center gap-2 text-xs text-darker">
+        <label class="flex shrink-0 items-center gap-2 text-xs text-darker">
           {{ t('Size') }}
           <Slider :model-value="it.size" :min="COOLDOWN_SIZE[0]" :max="COOLDOWN_SIZE[1]" :step="4" :format="(v: number) => `${v}`" @update:model-value="patch(it.skill, { size: $event })" />
         </label>
-        <button type="button" class="flex size-7 items-center justify-center rounded-md text-darker hover:bg-dark hover:text-default" :title="t('Stop tracking')" @click="remove(it.skill)">
+        <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md text-darker hover:bg-dark hover:text-default" :title="t('Stop tracking')" @click="remove(it.skill)">
           <svg viewBox="0 0 16 16" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8" /></svg>
         </button>
       </div>
