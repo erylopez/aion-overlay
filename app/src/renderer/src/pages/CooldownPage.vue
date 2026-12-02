@@ -32,8 +32,9 @@ const fraction = computed(() => (cd.value.total > 0 ? Math.min(1, cd.value.left 
 
 function text(ms: number): string {
   const s = ms / 1000
-  if (s >= 3600) return `${Math.ceil(s / 3600)}h`
-  if (s >= 60) return `${Math.ceil(s / 60)}m`
+  // Minutes and hours count down whole, as the game's skill bar does: 1m from 60 s to 119 s (rounding up showed 2m for a minute and a bit).
+  if (s >= 3600) return `${Math.floor(s / 3600)}h`
+  if (s >= 60) return `${Math.floor(s / 60)}m`
   if (s >= 10 || !cfg.value.tenths) return String(Math.ceil(s))
   return s.toFixed(1)
 }

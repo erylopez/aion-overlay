@@ -78,8 +78,8 @@ const classChoices = SKILL_CLASSES.map((c) => ({ id: c.prefix, label: c.name }))
       :about="t('Track the skills you choose: each gets its own small widget over the game, with the seconds left and a highlight when it is ready, and you place it wherever you like.')"
     />
 
-    <!-- No cast can be told until the app knows which character is yours. -->
-    <div v-if="!store.cooldownsReady" class="mb-6 flex gap-3 rounded-xl border border-yellow/40 bg-yellow/10 px-4 py-3" role="alert">
+    <!-- Nothing can be tracked until the app knows which character is yours (a skill seen is not enough: the settings are the character's, which only a login tells). -->
+    <div v-if="!store.cooldownsReady || !character" class="mb-6 flex gap-3 rounded-xl border border-yellow/40 bg-yellow/10 px-4 py-3" role="alert">
       <svg viewBox="0 0 16 16" class="mt-0.5 size-4 shrink-0 text-yellow" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 1.5 13.5h13zM8 6.5v3.2M8 11.6h.01" /></svg>
       <div class="text-sm leading-snug">
         <div class="font-medium text-yellow">{{ t('The app does not know which character is yours yet') }}</div>
