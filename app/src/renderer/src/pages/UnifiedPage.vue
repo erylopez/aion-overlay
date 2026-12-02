@@ -32,7 +32,7 @@ import { formatKina } from '@shared/kina.ts'
 import { CLASS_COLORS, meterRows, NO_METER, timeToKill, type MeterData } from '@shared/meter.ts'
 import { serverTag } from '@shared/servers.ts'
 import { bossPortrait, bossState, nextStart, TIMERS, type TimerDef } from '@shared/timers.ts'
-import { blankPet, canAttack, nextLevelSouls, type Pet } from '@shared/tracker.ts'
+import { blankPet, canAttack, isLargeCube, LARGE_CUBE_COLOR, nextLevelSouls, type Pet } from '@shared/tracker.ts'
 
 /** What can be open under the bar: a peek at an overlay, Boss Runs, or what a chip points at. */
 type PanelId = 'meter' | 'map' | 'pvp' | 'pets' | 'runs' | 'timers' | 'cube' | 'death' | 'enemies'
@@ -246,8 +246,15 @@ watch(worldId, (id) => id !== null && (lastWorld.value = id))
 const world = computed(() => (spawns.value && worldId.value !== null ? (spawns.value.worlds[worldId.value] ?? null) : null))
 const inAbyss = computed(() => world.value?.group === 'abyss')
 
-const cube = computed(() => (cfg.value.cubes ? (cubeBearings(store.cubes, store.nearby.position)[0] ?? null) : null))
-const cubePins = computed(() => store.cubes.map((c) => c.position))
+// A Large Hidden Cube in view comes first, near or far: it is the one worth the walk.
+const cube = computed(() => {
+  if (!cfg.value.cubes) return null
+  const all = cubeBearings(store.cubes, store.nearby.position)
+  return all.find((b) => isLargeCube(b.cube)) ?? all[0] ?? null
+})
+const cubeLarge = computed(() => !!cube.value && isLargeCube(cube.value.cube))
+const cubePins = computed(() => store.cubes.filter((c) => !isLargeCube(c)).map((c) => c.position))
+const largePins = computed(() => store.cubes.filter(isLargeCube).map((c) => c.position))
 
 /** The enemies who can attack you: their PvP on, or anyone in the Abyss. */
 const threats = computed(() => (cfg.value.enemies ? store.enemies.filter((e) => canAttack(e, inAbyss.value)) : []))
@@ -461,13 +468,13 @@ onBeforeUnmount(() => {
           <button
             v-if="cube"
             type="button"
-            class="flex h-6 items-center gap-1.5 rounded-lg border border-yellow/40 bg-yellow/10 px-2 text-xs font-semibold text-yellow"
+            :class="['flex h-6 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold', cubeLarge ? 'border-[#5ef2d0]/50 bg-[#5ef2d0]/10 text-[#5ef2d0]' : 'border-yellow/40 bg-yellow/10 text-yellow']"
             @pointerdown.stop
             @pointerenter="show('cube')"
             @click="show('cube')"
           >
-            <CubeIcon :size="14" />
-            {{ t('Hidden Cube') }}
+            <CubeIcon :size="14" :large="cubeLarge" />
+            {{ cubeLarge ? t('Large Hidden Cube') : t('Hidden Cube') }}
             <template v-if="cube.distance !== null"> · {{ meters(cube.distance) }} {{ cube.direction }}</template>
           </button>
 
@@ -707,6 +714,7 @@ onBeforeUnmount(() => {
                 :focus="NO_FOCUS"
                 :you="store.nearby.position"
                 :cubes="cubePins"
+                :large-cubes="largePins"
                 :enemies="enemyPins"
                 :death="deathHere"
                 :follow="store.settings.minimap.zoom"
@@ -722,7 +730,7 @@ onBeforeUnmount(() => {
                 <span class="text-[11px] text-darker">{{ deathWorld?.name }} · {{ ago(death.at) }}</span>
               </template>
               <template v-else-if="shown === 'cube'">
-                <span class="text-[13px] font-semibold">{{ t('Hidden Cube') }}</span>
+                <span class="text-[13px] font-semibold" :style="cubeLarge ? { color: LARGE_CUBE_COLOR } : undefined">{{ cubeLarge ? t('Large Hidden Cube') : t('Hidden Cube') }}</span>
                 <span v-if="cube && cube.distance !== null" class="text-xs text-dark">{{ meters(cube.distance) }} {{ cube.direction }}</span>
                 <span class="text-[11px] text-darker">{{ world?.name }}</span>
               </template>

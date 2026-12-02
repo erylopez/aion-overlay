@@ -1123,6 +1123,7 @@ export const ES: Record<string, string> = {
   'Field boss alive': 'Field boss vivo',
   'A boss with its alert on stays on the bar as its portrait while it lives.': 'Un boss con la alerta activada queda en la barra con su retrato mientras está vivo.',
   'Hidden Cube': 'Hidden Cube',
+  'Large Hidden Cube': 'Large Hidden Cube',
   'A cube in view, with how far and which way; hover it for the map.': 'Un cubo a la vista, con la distancia y la dirección; pasale el mouse para ver el mapa.',
   'Your last death': 'Tu última muerte',
   'A skull on the bar; hover it for where you died. Gone this long after.': 'Una calavera en la barra; pasale el mouse para ver dónde moriste. Se va después de este tiempo.',

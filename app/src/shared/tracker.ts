@@ -108,6 +108,11 @@ export interface TargetPlayer {
 }
 
 /** A Hidden Cube in view (the server sends one within about 100 m of you). */
+/** The rare Large Hidden Cubes' templates (2026-12-02 log); drawn aquamarine, the colour of their name in game. */
+export const LARGE_CUBES: readonly number[] = [1_201_756]
+export const isLargeCube = (c: { template: number }): boolean => LARGE_CUBES.includes(c.template)
+export const LARGE_CUBE_COLOR = '#5ef2d0'
+
 export interface Cube {
   id: number
   template: number

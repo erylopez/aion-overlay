@@ -20,7 +20,7 @@ import { windowDrag } from '@/lib/windowDrag.ts'
 import { useApp } from '@/stores/app.ts'
 import { formatKina } from '@shared/kina.ts'
 import { formatAmount } from '@shared/earnings.ts'
-import { blankPet, nextLevelSouls, type Pet } from '@shared/tracker.ts'
+import { blankPet, isLargeCube, nextLevelSouls, type Pet } from '@shared/tracker.ts'
 
 const store = useApp()
 const root = ref<HTMLElement | null>(null)
@@ -176,17 +176,17 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <section v-if="cubeRows.length" :class="['rounded-md border border-yellow/40 bg-yellow/10 px-2 py-1.5', (nearRows.length || kinaText || abyssText || rows.length) && 'mb-2.5']">
+        <section v-if="cubeRows.length" :class="['rounded-md border px-2 py-1.5', cubeRows.some((c) => isLargeCube(c.cube)) ? 'border-[#5ef2d0]/50 bg-[#5ef2d0]/10' : 'border-yellow/40 bg-yellow/10', (nearRows.length || kinaText || abyssText || rows.length) && 'mb-2.5']">
           <div class="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-yellow">
             <span class="size-1.5 animate-pulse rounded-full bg-yellow" />
             {{ cubeRows.length > 1 ? t('Hidden Cubes · {n} nearby', { n: cubeRows.length }) : t('Hidden Cube nearby') }}
           </div>
           <div class="space-y-1.5">
             <div v-for="c in cubeRows" :key="c.cube.id" class="flex items-center gap-2">
-              <CubeIcon :size="26" />
+              <CubeIcon :size="26" :large="isLargeCube(c.cube)" />
               <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2 text-[13px]">
-                  <span class="font-medium text-dark">Hidden Cube</span>
+                  <span class="font-medium text-dark">{{ isLargeCube(c.cube) ? t('Large Hidden Cube') : 'Hidden Cube' }}</span>
                   <span v-if="c.distance !== null" class="shrink-0 font-semibold tabular-nums text-yellow">{{ meters(c.distance) }} {{ c.direction ? t(c.direction) : '' }}</span>
                   <span v-else class="shrink-0 text-xs text-darker">{{ t('within ~100 m') }}</span>
                 </div>

@@ -23,6 +23,8 @@ const props = defineProps<{
   focus: [number, number][]
   you?: [number, number] | null
   cubes?: [number, number][]
+  /** Large Hidden Cubes: drawn aquamarine. */
+  largeCubes?: [number, number][]
   /** Gatherables: each place as its icon, the name on hover. */
   icons?: IconLayer[]
   /** Enemy players in view: red pins (grey when they cannot attack you), the name on hover. */
@@ -62,6 +64,7 @@ const iconPx = computed(() => {
 })
 const deathXY = computed(() => (props.death ? (project(props.world, props.death).map((v) => v * SIZE) as [number, number]) : null))
 const cubeXY = computed(() => (props.cubes ?? []).map((c) => project(props.world, c).map((v) => v * SIZE) as [number, number]))
+const largeXY = computed(() => (props.largeCubes ?? []).map((c) => project(props.world, c).map((v) => v * SIZE) as [number, number]))
 /** A golden cube's three faces, centred on 0,0, at `r` map units across. */
 function cubeFaces(r: number): { top: string; left: string; right: string } {
   const p = (x: number, y: number): string => `${x * r},${y * r}`
@@ -262,6 +265,11 @@ defineExpose({ fit, recentre })
           <polygon :points="cubeFaces(9 / view.k).top" fill="#fde68a" stroke="#78350f" :stroke-width="1 / view.k" />
           <polygon :points="cubeFaces(9 / view.k).left" fill="#f59e0b" stroke="#78350f" :stroke-width="1 / view.k" />
           <polygon :points="cubeFaces(9 / view.k).right" fill="#b45309" stroke="#78350f" :stroke-width="1 / view.k" />
+        </g>
+        <g v-for="(c, i) in largeXY" :key="`large-${i}`" :transform="`translate(${c[0]} ${c[1]})`">
+          <polygon :points="cubeFaces(11 / view.k).top" fill="#b8fbe9" stroke="#064e43" :stroke-width="1 / view.k" />
+          <polygon :points="cubeFaces(11 / view.k).left" fill="#2dd4b4" stroke="#064e43" :stroke-width="1 / view.k" />
+          <polygon :points="cubeFaces(11 / view.k).right" fill="#0f8f7a" stroke="#064e43" :stroke-width="1 / view.k" />
         </g>
         <!-- Enemy players: pins pointing at where they stand, red when they can attack you, grey when not. -->
         <g v-for="(e, i) in enemyXY" :key="`enemy-${i}`" :transform="`translate(${e.xy[0]} ${e.xy[1]})`">

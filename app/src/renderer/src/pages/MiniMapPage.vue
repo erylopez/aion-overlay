@@ -23,7 +23,7 @@ import { currentWorld, nearbyPets, useSpawns } from '@/lib/spawns.ts'
 import { windowDrag } from '@/lib/windowDrag.ts'
 import { useApp } from '@/stores/app.ts'
 import { MINIMAP_HEIGHT, MINIMAP_WIDTH, SETTINGS_DEFAULTS, type Settings } from '@shared/settings.ts'
-import { blankPet, canAttack } from '@shared/tracker.ts'
+import { blankPet, canAttack, isLargeCube } from '@shared/tracker.ts'
 
 /** The map overlay follows you rather than fitting anything. */
 const NO_FOCUS: [number, number][] = []
@@ -66,7 +66,8 @@ const layers = computed<MapLayer[]>(() =>
 )
 /** The legend: the tracked pets (all with spawns in this zone). */
 const legend = tracked
-const cubes = computed(() => store.cubes.map((c) => c.position))
+const cubes = computed(() => store.cubes.filter((c) => !isLargeCube(c)).map((c) => c.position))
+const largeCubes = computed(() => store.cubes.filter(isLargeCube).map((c) => c.position))
 /** Gatherables around you (Map page → Gatherables): the pinned ones, or all. */
 const gather = useGatherables()
 const icons = computed(() => (cfg.value.gatherables ? gatherLayers(gather.value, worldId.value, store.settings.gatherables.pinned) : []))
@@ -209,6 +210,7 @@ onBeforeUnmount(() => observer?.disconnect())
             :focus="NO_FOCUS"
             :you="store.nearby.position"
             :cubes="cubes"
+            :large-cubes="largeCubes"
             :icons="icons"
             :enemies="enemyPins"
             :death="death"

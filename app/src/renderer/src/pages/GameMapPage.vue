@@ -12,7 +12,7 @@ import { useApp } from '@/stores/app.ts'
 import MapVision from '@/workers/mapVision.ts?worker'
 import { detailGroupAt, type GameMapState } from '@shared/gameMap.ts'
 import type { InvokeResult } from '@shared/ipc.ts'
-import { canAttack } from '@shared/tracker.ts'
+import { canAttack, isLargeCube, LARGE_CUBE_COLOR } from '@shared/tracker.ts'
 import { drawSkull } from '@/lib/skull.ts'
 
 /** Pictures are taken at most this often, and one at a time. */
@@ -514,7 +514,7 @@ function draw(): void {
       ctx.stroke()
     }
   }
-  // Hidden Cubes: golden diamonds.
+  // Hidden Cubes: golden diamonds (aquamarine for a Large one).
   if (cfg.value.cubes) {
     for (const cube of store.cubes) {
       const [x, y] = at(cube.position)
@@ -525,8 +525,8 @@ function draw(): void {
       ctx.lineTo(x, y + 9)
       ctx.lineTo(x - 8, y)
       ctx.closePath()
-      ctx.fillStyle = '#fbbf24'
-      ctx.strokeStyle = '#78350f'
+      ctx.fillStyle = isLargeCube(cube) ? LARGE_CUBE_COLOR : '#fbbf24'
+      ctx.strokeStyle = isLargeCube(cube) ? '#064e43' : '#78350f'
       ctx.lineWidth = 2
       ctx.fill()
       ctx.stroke()
