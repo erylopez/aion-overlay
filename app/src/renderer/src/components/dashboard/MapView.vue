@@ -20,7 +20,7 @@ import { displayName } from '@/lib/petDb.ts'
 import { currentWorld, nearbyPets, useSpawns } from '@/lib/spawns.ts'
 import { plural, t } from '@/lib/i18n.ts'
 import { useApp } from '@/stores/app.ts'
-import { useLiveNodes } from '@/lib/liveNodes.ts'
+import { highlights, useLiveNodes } from '@/lib/liveNodes.ts'
 import { blankPet, isLargeCube, MAX_LEVEL } from '@shared/tracker.ts'
 import { SETTINGS_DEFAULTS } from '@shared/settings.ts'
 
@@ -99,7 +99,7 @@ const layers = computed<MapLayer[]>(() => {
 })
 const cubes = computed(() => (inZone.value && showCubes.value ? store.cubes.filter((c) => !isLargeCube(c)).map((c) => c.position) : []))
 const live = useLiveNodes()
-const nodePins = computed(() => (inZone.value ? live.value.map((l) => ({ position: l.node.position, fresh: l.fresh })) : []))
+const nodePins = computed(() => (inZone.value ? highlights(live.value, gather.value, worldId.value) : []))
 const largeCubes = computed(() => (inZone.value && showCubes.value ? store.cubes.filter(isLargeCube).map((c) => c.position) : []))
 const you = computed(() => (inZone.value ? store.nearby.position : null))
 

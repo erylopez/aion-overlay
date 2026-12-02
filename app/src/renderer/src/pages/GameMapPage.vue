@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bridge } from '@/lib/bridge.ts'
 import { gatherLayers, useGatherables } from '@/lib/gatherables.ts'
-import { nearestFresh, useLiveNodes } from '@/lib/liveNodes.ts'
+import { highlights, nearestFresh, useLiveNodes } from '@/lib/liveNodes.ts'
 import { currentWorld, mapImage, nearbyPets, project, useSpawns } from '@/lib/spawns.ts'
 import { useApp } from '@/stores/app.ts'
 import MapVision from '@/workers/mapVision.ts?worker'
@@ -543,33 +543,35 @@ function draw(): void {
 
   // Gatherables: their icons, a little bigger as the map zooms in.
   const size = Math.min(26, Math.max(12, 8 + scale * 4))
-  // Nodes up now: a ring under their icons, and a glow for one that just respawned.
-  if (cfg.value.gatherables) {
-    for (const l of liveNodeList.value) {
-      const [x, y] = at(l.node.position)
-      if (!inside([x, y], size * 2)) continue
-      if (l.fresh) {
-        const glow = ctx.createRadialGradient(x, y, 0, x, y, size * 1.6)
-        glow.addColorStop(0, 'rgba(94, 242, 208, 0.75)')
-        glow.addColorStop(1, 'rgba(94, 242, 208, 0)')
-        ctx.fillStyle = glow
-        ctx.beginPath()
-        ctx.arc(x, y, size * 1.6, 0, Math.PI * 2)
-        ctx.fill()
-      }
-      ctx.beginPath()
-      ctx.arc(x, y, size * 0.75, 0, Math.PI * 2)
-      ctx.lineWidth = l.fresh ? 2.5 : 1.5
-      ctx.strokeStyle = l.fresh ? '#5ef2d0' : 'rgba(255, 255, 255, 0.7)'
-      ctx.stroke()
-    }
-  }
   for (const layer of gatherables.value) {
     const img = icon(layer.icon)
     if (!img.complete) continue
     for (const p of layer.points) {
       const [x, y] = at(p)
       if (inside([x, y], size)) ctx.drawImage(img, x - size / 2, y - size / 2, size, size)
+    }
+  }
+  // A node that just respawned: its icon again, bigger, with a glow behind it.
+  if (cfg.value.gatherables) {
+    for (const h of highlights(liveNodeList.value, gather.value, worldId.value)) {
+      const [x, y] = at(h.position)
+      if (!inside([x, y], size * 2)) continue
+      const big = size * 1.5
+      const img = h.icon ? icon(h.icon) : null
+      ctx.save()
+      ctx.shadowColor = '#5ef2d0'
+      ctx.shadowBlur = 14
+      if (img?.complete) {
+        // Twice, so the glow is strong enough to read on a bright map.
+        ctx.drawImage(img, x - big / 2, y - big / 2, big, big)
+        ctx.drawImage(img, x - big / 2, y - big / 2, big, big)
+      } else {
+        ctx.fillStyle = '#5ef2d0'
+        ctx.beginPath()
+        ctx.arc(x, y, size * 0.45, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.restore()
     }
   }
   // Pets' spawns: dots in their colour.
