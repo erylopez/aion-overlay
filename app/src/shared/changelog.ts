@@ -11,6 +11,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.3.16',
+    items: [
+      'New Cooldowns page: pick the skills you want to track and each gets its own floating icon over the game, with the seconds left and a highlight while it is ready (a green glow, a pulse, a border or one flash, your choice). It follows skills with charges, such as Focused Block, and learns how many charges a skill has by itself.',
+      'Cooldowns are kept per character and swap when you change character, and only your class\' skills are offered. The app learns which character is yours from the first skill you use; if it ever asks, use any skill in game, or go back to the character selection screen and enter again (needed once each time the app is started while you are already in game, never when it is started before you log in).',
+      'Enemies nearby is a widget of its own again, switched on from Home or the PvP page even with the Unified HUD up; the PvP settings sit at the top of that page, folded away until you open them.',
+      'Gathering: nodes that are up around you are marked on the maps, and one that just respawned stands out with a glowing plate and a ring; an arrow on the mini map and Map V2 points to the nearest one (or to a resource you gave priority, set in Gatherables).',
+      'Character cards show each character\'s unbound and bound Kina, as last read at login and followed as you spend them or put the unbound in the server storage (log in with each character once with the overlay open to fill them in).',
+      'Large Hidden Cubes are recognised and drawn in aquamarine on the maps and the Unified HUD.',
+      'Map V2 keeps working when Windows stops feeding the screen capture: it places the map by your position meanwhile.',
+    ],
+  },
+  {
     version: '0.3.15',
     items: [
       'Enemies nearby and its alert sound work again in the Abyss: players of your own faction from another server, who can now fight you there, count as enemies.',

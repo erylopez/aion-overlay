@@ -103,6 +103,9 @@ fn is_node(template: u32) -> bool {
     (1_500_000..1_500_100).contains(&template) || (1_550_000..1_550_100).contains(&template) || (1_590_001..=1_590_002).contains(&template) || [1_200_860, 1_200_865, 1_200_868].contains(&template)
 }
 
+/// An accepted skill and a cast of it this close together (ms) are the same use.
+const SELF_MATCH_MS: i64 = 500;
+
 pub type Emit = Box<dyn Fn(Value) + Send + Sync>;
 
 pub struct Tracker {
@@ -135,6 +138,10 @@ pub struct Tracker {
     pending_counter: Vec<(i64, u32, Vec<u64>)>,
     /// The Abyss Points total the game just sent (when, points, limit), waiting to know whose.
     pending_abyss: Option<(i64, u64, u64)>,
+    /// The login's Kina (unbound, bound) waiting for its character, and the running figures: the
+    /// unbound and bound Kina of the character playing, by what each record says.
+    pending_wallet: Option<(i64, Option<u64>, Option<u64>)>,
+    wallet: (u64, u64),
     /// Each character's Abyss Points balance as last seen (`1b 56`, item byte 0x23).
     abyss_balance: HashMap<String, u64>,
     /// Your class, level and gear score as last told to the app.
@@ -168,6 +175,11 @@ pub struct Tracker {
     named: HashMap<u32, (String, u16, Option<String>)>,
     /// Players of the other faction in view: in on `45 36`, out on `42 36` or a new zone.
     enemies: HashMap<u32, p::Player>,
+    /// Who is you, learned from your own casts (the game accepts those, and only those, with a `01 38`):
+    /// no login screen needed. The last accepted skill and cast, to tell which `02 38` was yours.
+    cast_self: Option<u32>,
+    last_accepted: Option<(i64, u32)>,
+    last_cast: Option<(i64, p::SkillCast)>,
     /// When each of your skills' cooldowns ends (epoch ms), as last told: what a `47 38` is compared with.
     skill_ends: HashMap<u32, i64>,
     /// Where each enemy in view was last seen, game (x, y): their arrival, then the effects and
@@ -231,6 +243,8 @@ impl Tracker {
             pending_counters: None,
             pending_counter: Vec::new(),
             pending_abyss: None,
+            pending_wallet: None,
+            wallet: (0, 0),
             abyss_balance: HashMap::new(),
             me_stats: None,
             field_bosses: None,
@@ -250,6 +264,9 @@ impl Tracker {
             enemies: HashMap::new(),
             enemy_places: HashMap::new(),
             skill_ends: HashMap::new(),
+            cast_self: None,
+            last_accepted: None,
+            last_cast: None,
             enemies_moved_ms: 0,
             cards,
             card_tick: 0,
@@ -657,6 +674,33 @@ impl Tracker {
         self.store.characters.get(name)?.server.and_then(p::server_faction)
     }
 
+    /// A cast of yours, told by the game's acceptance of it: you are this entity (until the next login).
+    fn learn_self(&mut self, ts: i64, actor: u32) -> bool {
+        if self.cast_self == Some(actor) {
+            return false;
+        }
+        let was_known = self.me() == Some(actor);
+        self.cast_self = Some(actor);
+        tracing::info!("you are entity {actor} (from your own casts)");
+        (self.emit)(json!({ "type": "skillSelf", "ts": ts, "entity": actor }));
+        // Already told as yours (by the login), the cast was handled when it came.
+        !was_known
+    }
+
+    /// A cast of yours with a cooldown or charges: told to the app.
+    fn own_cast(&mut self, ts: i64, c: &p::SkillCast) {
+        if c.cooldown_ms == 0 && c.charge.is_none() {
+            return;
+        }
+        let skill = p::base_skill(c.skill);
+        let ms = c.charge.map_or(c.cooldown_ms, |(_, ms)| ms);
+        self.skill_ends.insert(skill, ts + i64::from(ms));
+        (self.emit)(json!({
+            "type": "skillCast", "ts": ts, "skill": skill, "ms": c.cooldown_ms,
+            "charge": c.charge.map(|(started, ms)| json!({ "started": started, "ms": ms })),
+        }));
+    }
+
     /// Your skills' cooldowns moved (the server's word, after reductions and resets): told on only
     /// when they differ from what a cast set, so a list that comes every second says nothing new.
     fn skill_cooldowns(&mut self, ts: i64, list: &[(u32, u32)]) {
@@ -798,6 +842,11 @@ impl Tracker {
             self.pending_counters = None;
             self.pending_counter.clear();
         }
+        if self.pending_wallet.is_some_and(|(at, _, _)| ts - at > ABYSS_WAIT_MS) {
+            let name = self.store.current.clone();
+            let server = name.as_ref().and_then(|n| self.store.characters.get(n)).and_then(|c| c.server);
+            self.wallet_read(name, server);
+        }
         if self.pending_abyss.is_some_and(|(at, _, _)| ts - at > ABYSS_WAIT_MS) {
             let name = self.store.current.clone();
             self.abyss_read(name);
@@ -912,20 +961,33 @@ impl Tracker {
                     }
                 }
             }
+            p::OP_SKILL_ACCEPTED => {
+                if let Some(skill) = p::skill_accepted(f) {
+                    self.last_accepted = Some((ts, skill));
+                    if let Some((at, cast)) = self.last_cast.filter(|(at, c)| c.skill == skill && ts - at <= SELF_MATCH_MS) {
+                        // That cast came first (the acceptance follows it): it was yours, and is told now.
+                        if self.learn_self(ts, cast.actor) {
+                            self.own_cast(at, &cast);
+                        }
+                    }
+                }
+            }
             p::OP_COOLDOWNS => {
                 if let Some(list) = p::skill_cooldowns(f) {
                     self.skill_cooldowns(ts, &list);
                 }
             }
             op if p::OP_CASTS.contains(&op) => {
-                if let Some(c) = p::skill_cast(f).filter(|c| (c.cooldown_ms > 0 || c.charge.is_some()) && Some(c.actor) == self.me()) {
-                    let skill = p::base_skill(c.skill);
-                    let ms = c.charge.map_or(c.cooldown_ms, |(_, ms)| ms);
-                    self.skill_ends.insert(skill, ts + i64::from(ms));
-                    (self.emit)(json!({
-                        "type": "skillCast", "ts": ts, "skill": skill, "ms": c.cooldown_ms,
-                        "charge": c.charge.map(|(started, ms)| json!({ "started": started, "ms": ms })),
-                    }));
+                if let Some(c) = p::skill_cast(f) {
+                    self.last_cast = Some((ts, c));
+                    if let Some((at, skill)) = self.last_accepted {
+                        if skill == c.skill && ts - at <= SELF_MATCH_MS {
+                            self.learn_self(ts, c.actor);
+                        }
+                    }
+                    if Some(c.actor) == self.cast_self.or_else(|| self.me()) {
+                        self.own_cast(ts, &c);
+                    }
                 }
                 // Your casts give where their target is: only a guess at where you
                 // are, taken when nothing better is known or it is far from it.
@@ -943,6 +1005,8 @@ impl Tracker {
             p::OP_SELF => {
                 if let Some(who) = p::character(f) {
                     self.self_entity = Some(who.entity);
+                    // The game says who you are now: what the casts taught is dropped.
+                    self.cast_self = None;
                     self.character_seen(ts, who);
                 }
             }
@@ -971,7 +1035,23 @@ impl Tracker {
                     self.pending_sync = Some((ts, coll));
                 }
             }
+            p::OP_INVENTORY => {
+                let records = p::kina_records(f);
+                if !records.is_empty() {
+                    let pick = |bound: bool| records.iter().find(|r| r.bound == bound).map(|r| r.qty);
+                    // The login: held until the character record says whose it is.
+                    if self.pending_wallet.is_some() {
+                        let name = self.store.current.clone();
+                        self.wallet_read(name, None);
+                    }
+                    self.pending_wallet = Some((ts, pick(false), pick(true)));
+                }
+            }
             p::OP_ITEM => {
+                let records = p::kina_records(f);
+                if !records.is_empty() && self.pending_wallet.is_none() {
+                    self.wallet_changed(ts, &records);
+                }
                 if let Some(balance) = p::abyss_balance(f) {
                     self.abyss_wallet(ts, balance);
                 }
@@ -1212,8 +1292,41 @@ impl Tracker {
         if let Some((_, coll)) = self.pending_sync.take() {
             self.sync(ts, &coll);
         }
+        if self.pending_wallet.is_some() {
+            self.wallet_read(Some(who.name.clone()), Some(who.server));
+        }
         if self.pending_abyss.is_some() {
             self.abyss_read(Some(who.name));
+        }
+    }
+
+    /// The login's Kina waiting, as `name`'s: the unbound and bound Kina they hold (a stack the
+    /// inventory does not list is none).
+    fn wallet_read(&mut self, name: Option<String>, server: Option<u16>) {
+        let Some((ts, unbound, bound)) = self.pending_wallet.take() else { return };
+        self.wallet = (unbound.unwrap_or(0), bound.unwrap_or(0));
+        self.wallet_told(ts, name, server);
+    }
+
+    fn wallet_told(&self, ts: i64, name: Option<String>, server: Option<u16>) {
+        (self.emit)(json!({ "type": "wallet", "ts": ts, "name": name, "server": server, "unbound": self.wallet.0, "bound": self.wallet.1 }));
+    }
+
+    /// Kina records of a change (`1b 56`): the quantity now, or a stack that left the bag.
+    fn wallet_changed(&mut self, ts: i64, records: &[p::KinaRecord]) {
+        let before = self.wallet;
+        for r in records {
+            let slot = if r.bound { &mut self.wallet.1 } else { &mut self.wallet.0 };
+            match r.state {
+                1 => *slot = r.qty,
+                2 => *slot = slot.saturating_sub(r.qty),
+                other => tracing::info!("kina record in state {other}: {} {} left as it was", if r.bound { "bound" } else { "unbound" }, r.qty),
+            }
+        }
+        if self.wallet != before {
+            let name = self.store.current.clone();
+            let server = name.as_ref().and_then(|n| self.store.characters.get(n)).and_then(|c| c.server);
+            self.wallet_told(ts, name, server);
         }
     }
 
@@ -1976,6 +2089,10 @@ mod tests {
         assert_eq!(reported, 2, "once in view, once opened");
     }
 
+    fn hex_frame_op(op: &str, h: &str) -> Vec<u8> {
+        hex_frame(&format!("{op}{h}"))
+    }
+
     fn hex_frame(h: &str) -> Vec<u8> {
         let b: Vec<u8> = (0..h.len()).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap()).collect();
         let n = b.len() + 2;
@@ -2017,6 +2134,43 @@ mod tests {
         assert_eq!(casts.len(), 2);
         assert_eq!((&casts[0]["skill"], &casts[0]["charge"]), (&json!(11_110_000), &json!({ "started": true, "ms": 16_800 })));
         assert_eq!(casts[1]["charge"], json!({ "started": false, "ms": 9_150 }));
+    }
+
+    /// No login seen: your own casts (the game accepts them with a `01 38`) say which entity is you,
+    /// and then only those count (the 2026-12-02 11:15 log).
+    #[test]
+    fn your_casts_tell_who_you_are_without_a_login() {
+        let (mut t, events) = tracker();
+        // Someone else's cast of the same skill first, then yours with its acceptance.
+        t.frame(500, &hex_frame("02389d3f0c9886a90007009d3ff9dc0a43904e010001a08301"));
+        t.frame(1000, &hex_frame("02389d3e0c9886a90007009d3ef9dc0a43904e010001a08301"));
+        t.frame(1000, &hex_frame("01380000009886a900"));
+        t.frame(9000, &hex_frame("02389d3e089886a90008009d3ed34b0443904e0100be47"));
+        t.frame(9000, &hex_frame("01380000009886a900"));
+        let ev = events.lock().unwrap();
+        assert!(ev.iter().any(|e| e["type"] == "skillSelf" && e["entity"] == json!(7965)));
+        let casts: Vec<_> = ev.iter().filter(|e| e["type"] == "skillCast").collect();
+        assert_eq!(casts.len(), 2, "your two uses, the first told once the game accepted it");
+    }
+
+    /// The owner's 2026-12-02 11:32 log: 28,285,830 unbound and 120,357 bound at login, the unbound
+    /// put in the server storage (the counter 0), then 14,000 bound spent (106,357).
+    #[test]
+    fn unbound_and_bound_kina_follow_the_login_a_deposit_and_a_spend() {
+        let (mut t, events) = tracker();
+        t.frame(500, &character(5, "Ksix", 1406));
+        let rec = |item: &str, qty: u64, state: &str| format!("f955050000350000{item}{}{state}000000000000000000000000", hex_u64(qty));
+        fn hex_u64(v: u64) -> String {
+            v.to_le_bytes().iter().map(|b| format!("{b:02x}")).collect()
+        }
+        // The login's inventory: both stacks, and other things around them.
+        let login = format!("0000000000000000{}{}00", rec("3f337037", 28_285_830, "0100"), rec("21337037", 120_357, "0101"));
+        t.frame(1000, &hex_frame_op("1156", &login));
+        t.frame(30_000, &hex_frame_op("1b56", &format!("010100{}", rec("3f337037", 28_285_830, "0211"))));
+        t.frame(60_000, &hex_frame_op("1b56", &format!("010100{}", rec("21337037", 106_357, "0101"))));
+        let ev = events.lock().unwrap();
+        let wallets: Vec<(u64, u64)> = ev.iter().filter(|e| e["type"] == "wallet").map(|e| (e["unbound"].as_u64().unwrap(), e["bound"].as_u64().unwrap())).collect();
+        assert_eq!(wallets, vec![(28_285_830, 120_357), (0, 120_357), (0, 106_357)]);
     }
 
     #[test]

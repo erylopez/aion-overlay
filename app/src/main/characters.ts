@@ -193,6 +193,16 @@ export function startCharacters(): void {
   })
   /** Runs entered, kept up to date as they happen (energy changes with every fight: it waits for the next login). */
   const RUNS = new Set([NIGHTMARE.id, ASCENSION.id, ENERGY.id])
+  // Their Kina: read at login, then followed (a spend, the unbound put in the server storage).
+  tracker.onEvent('wallet', (ev) => {
+    const server = ev['server'] as number | null
+    const name = ev['name'] as string | null
+    if (server === null || !name) return
+    const c = entry(server, name)
+    c.wallet = { unbound: ev['unbound'] as number, bound: ev['bound'] as number, at: (ev['ts'] as number | undefined) ?? Date.now() }
+    log(`characters: ${c.name}'s Kina, unbound ${c.wallet.unbound}, bound ${c.wallet.bound}`)
+    changed()
+  })
   // The login's counters.
   tracker.onEvent('counters', (ev) => {
     const server = ev['server'] as number | null

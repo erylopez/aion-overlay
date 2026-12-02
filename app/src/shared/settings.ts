@@ -137,7 +137,7 @@ export interface Settings {
    */
   /** Join requests to your party: a widget that comes up when someone applies. */
   /** Cooldowns: one floating icon per tracked skill; what is tracked is kept per character (`characterId` keys). */
-  cooldowns: { enabled: boolean; style: ReadyStyle; tenths: boolean; characters: Record<string, CharacterCooldowns>; /** Charges seen for a skill (a property of the skill, so for every character): skill → count. */ learned: Record<string, number> }
+  cooldowns: { enabled: boolean; style: ReadyStyle; tenths: boolean; /** Clicks go through the widgets to the game: they can not be dragged. */ locked: boolean; characters: Record<string, CharacterCooldowns>; /** Charges seen for a skill (a property of the skill, so for every character): skill → count. */ learned: Record<string, number> }
   applicants: { enabled: boolean; position: Point | null; opacity: number; collapsed: boolean; /** Seconds it stays after the last application. */ hideAfter: number }
   bossRuns: { enabled: boolean; position: Point | null; opacity: number; windowMinutes: number; rows: number; collapsed: boolean; scale: number; aliveMin: number; ignoreLow: boolean; lowPriority: number[] }
 
@@ -389,7 +389,7 @@ export const SETTINGS_DEFAULTS: Settings = {
     enemies: true, bosses: true, guild: true, clock: false, odyle: true, runsPinned: false, replace: true,
   },
   muted: false,
-  cooldowns: { enabled: true, style: 'glow', tenths: true, characters: {}, learned: {} },
+  cooldowns: { enabled: true, style: 'glow', tenths: true, locked: false, characters: {}, learned: {} },
   applicants: { enabled: true, position: null, opacity: 0.85, collapsed: false, hideAfter: 60 },
   bossRuns: { enabled: false, position: null, opacity: 0.85, windowMinutes: 15, rows: 5, collapsed: false, scale: 1, aliveMin: 0, ignoreLow: true, lowPriority: DEFAULT_LOW_PRIORITY },
   killFeed: { open: false, position: null, opacity: 0.9, collapsed: false, target: true, width: null, height: null },
@@ -618,6 +618,7 @@ export function normalise<K extends SettingKey>(key: K, value: unknown): Setting
         enabled: bool(v.enabled, d.cooldowns.enabled),
         style: (READY_STYLES as readonly string[]).includes(v.style as string) ? (v.style as ReadyStyle) : d.cooldowns.style,
         tenths: bool(v.tenths, d.cooldowns.tenths),
+        locked: bool(v.locked, d.cooldowns.locked),
         characters,
         learned: Object.fromEntries(
           Object.entries(v.learned && typeof v.learned === 'object' ? v.learned : {})

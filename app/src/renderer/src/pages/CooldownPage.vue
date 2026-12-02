@@ -59,7 +59,7 @@ const drag = windowDrag({ move: 'cooldown:moveTo', end: 'cooldown:dragEnd', key:
 </script>
 
 <template>
-  <div v-if="item" class="select-none" :style="{ padding: '14px' }" :title="skillName(skill)" @pointerdown="drag.onPointerDown" @pointerup="drag.onPointerUp">
+  <div v-if="item" class="select-none" :style="{ padding: '14px', cursor: cfg.locked ? 'default' : 'grab' }" :title="skillName(skill)" @pointerdown="drag.onPointerDown" @pointerup="drag.onPointerUp">
     <div :class="['relative overflow-hidden rounded-lg border border-black/60 bg-darker', highlight]" :style="{ width: `${size}px`, height: `${size}px` }">
       <img v-if="icon" :src="icon" alt="" draggable="false" :class="['size-full object-cover transition-[filter] duration-200', !usable && 'brightness-50 grayscale']" />
       <span v-else class="flex size-full items-center justify-center bg-dark px-1 text-center text-[10px] font-semibold leading-tight text-dark">{{ skillName(skill) }}</span>

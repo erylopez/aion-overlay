@@ -837,11 +837,12 @@ export function syncCooldowns(): void {
         save: (position) => {
           updateCooldowns((now) => ({ ...now, items: now.items.map((i) => (i.skill === skill ? { ...i, position } : i)) }))
         },
-        clickThrough: true,
       })
       cooldownOverlays.set(skill, ov)
     }
     ov.create()
+    // Draggable at any time; locked, clicks pass through to the game.
+    ov.win()?.setIgnoreMouseEvents(cfg.locked)
     const side = item.size + 2 * COOLDOWN_PAD
     ov.resize({ width: side, height: side })
   }

@@ -95,12 +95,23 @@ function moved(list: [number, number][], at: number): void {
   if (any) changed()
 }
 
+/** The app knows which character is yours: from a login (the game says who), or a skill you used. */
+let ready = false
+function setReady(on: boolean): void {
+  if (ready === on) return
+  ready = on
+  broadcast('cooldowns:ready', ready)
+}
+
 export const cooldownStore = {
   all: (): CooldownState => state,
+  ready: (): boolean => ready,
 }
 
 export function startCooldowns(): void {
+  tracker.onEvent('skillSelf', () => setReady(true))
   tracker.onEvent('skillCast', (ev) => {
+    setReady(true)
     const skill = ev['skill']
     const ms = ev['ms']
     const charge = ev['charge'] as { started?: unknown; ms?: unknown } | null | undefined
@@ -115,6 +126,7 @@ export function startCooldowns(): void {
   // A skill no longer tracked is forgotten; a new character starts with none in use.
   // Another character: its own skills, none in use yet, its own widgets (the status follows this event).
   tracker.onEvent('character', () => {
+    setReady(true)
     for (const k of Object.keys(state)) delete state[Number(k)]
     changed()
     setTimeout(syncCooldowns, 100)

@@ -19,7 +19,10 @@ const ticker = setInterval(() => (now.value = Date.now()), 1000)
 onBeforeUnmount(() => clearInterval(ticker))
 
 /** The game's item icons (questlog.gg's copies, in public/items): energy, and the boss entry ticket. */
-const ICONS = { energy: 'items/odyle-energy.webp', ticket: 'items/boss-ticket.webp' }
+const ICONS = { energy: 'items/odyle-energy.webp', ticket: 'items/boss-ticket.webp', unbound: 'items/kina-unbound.webp', bound: 'items/kina-bound.webp' }
+/** The hover text of a character's Kina: the total the game shows, and when it was read. */
+const walletTitle = (w: { unbound: number; bound: number; at: number }): string =>
+  `${t('Total Kina')}: ${num(w.unbound + w.bound)} · ${t('Last read')}: ${new Date(w.at).toLocaleString()}`
 /** The game's colour for charged energy. */
 const CHARGED = '#3ce0d0'
 
@@ -198,6 +201,19 @@ function corridorTitle(list: CorridorState[]): string {
             <span class="font-semibold">{{ r.energy.now }}</span>
             <span v-if="r.energy.extra" class="font-semibold" :style="{ color: CHARGED }">(+{{ r.energy.extra }})</span>
             <span class="ml-auto text-darkest">/ {{ r.energy.max }}</span>
+          </div>
+          <!-- Their Kina as last read (the game's total is the two together). -->
+          <div v-if="r.c.wallet" class="space-y-0.5 border-t border-card bg-dark/60 px-3 py-1.5 text-[11px] tabular-nums" :title="walletTitle(r.c.wallet)">
+            <div class="flex items-center gap-1.5">
+              <img :src="ICONS.unbound" alt="" draggable="false" class="size-4 shrink-0" />
+              <span class="font-semibold">{{ num(r.c.wallet.unbound) }}</span>
+              <span class="ml-auto text-darkest">{{ t('Unbound') }}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <img :src="ICONS.bound" alt="" draggable="false" class="size-4 shrink-0" />
+              <span class="font-semibold">{{ num(r.c.wallet.bound) }}</span>
+              <span class="ml-auto text-darkest">{{ t('Bound') }}</span>
+            </div>
           </div>
         </div>
       </div>

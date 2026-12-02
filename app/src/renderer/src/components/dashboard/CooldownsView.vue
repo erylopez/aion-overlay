@@ -78,13 +78,26 @@ const classChoices = SKILL_CLASSES.map((c) => ({ id: c.prefix, label: c.name }))
       :about="t('Track the skills you choose: each gets its own small widget over the game, with the seconds left and a highlight when it is ready, and you place it wherever you like.')"
     />
 
+    <!-- No cast can be told until the app knows which character is yours. -->
+    <div v-if="!store.cooldownsReady" class="mb-6 flex gap-3 rounded-xl border border-yellow/40 bg-yellow/10 px-4 py-3" role="alert">
+      <svg viewBox="0 0 16 16" class="mt-0.5 size-4 shrink-0 text-yellow" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 1.5 13.5h13zM8 6.5v3.2M8 11.6h.01" /></svg>
+      <div class="text-sm leading-snug">
+        <div class="font-medium text-yellow">{{ t('The app does not know which character is yours yet') }}</div>
+        <p class="mt-0.5 text-dark">{{ t('Use any skill in game: the app learns from it. If nothing changes, go back to the character selection screen and enter the game with your character again.') }}</p>
+        <p class="mt-1 text-xs text-darker">{{ t('Needed only once each time the app is started while you are already in game. Starting the app before you log in, it never is.') }}</p>
+      </div>
+    </div>
+
     <Section title="Widgets">
-      <SettingRow label="Cooldown widgets" hint="One floating icon for each skill below. Drag them while this window is open; they let clicks through to the game otherwise.">
+      <SettingRow label="Cooldown widgets" hint="One floating icon for each skill below. Drag them where you want, any time.">
         <Toggle :model-value="cfg.enabled" @update:model-value="set({ enabled: $event })" />
       </SettingRow>
       <template v-if="cfg.enabled">
         <SettingRow label="When it is available" hint="How a skill that can be used stands out from one on cooldown.">
           <SelectBox size="sm" :model-value="cfg.style" :options="STYLES" @update:model-value="set({ style: $event })" />
+        </SettingRow>
+        <SettingRow label="Lock the widgets" hint="Clicks go through them to the game, and they can not be dragged. Unlocked, drag any of them with the mouse whenever you want.">
+          <Toggle :model-value="cfg.locked" @update:model-value="set({ locked: $event })" />
         </SettingRow>
         <SettingRow label="Tenths of a second" hint="Under 10 seconds the time left shows one decimal.">
           <Toggle :model-value="cfg.tenths" @update:model-value="set({ tenths: $event })" />

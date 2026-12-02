@@ -170,6 +170,7 @@ export function registerIpc(): void {
   handle('guild:get', () => guild.get())
   handle('guild:refresh', () => guild.refresh())
   handle('cooldowns:get', () => cooldownStore.all())
+  handle('cooldowns:ready', () => cooldownStore.ready())
   handle('cooldown:moveTo', (to, skill) => {
     if (isPoint(to) && Number.isInteger(skill)) moveCooldown(skill, to)
   })

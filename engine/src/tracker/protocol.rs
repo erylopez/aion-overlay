@@ -17,10 +17,23 @@ pub const OP_MAP_LOAD: [u8; 2] = [0x21, 0x36];
 pub const OP_TELEPORT: [u8; 2] = [0x23, 0x36];
 pub const OP_CASTS: [[u8; 2]; 2] = [[0x02, 0x38], [0x03, 0x38]];
 pub const OP_EFFECTS: [[u8; 2]; 2] = [[0x2A, 0x38], [0x2B, 0x38]];
+/// `01 38 00 00 00 <skill u32>`: the game accepting a skill you used, sent for your own casts only
+/// (48 of 49 in the owner's 2026-11-25 log, 3 of 3 on 2026-12-02: each at the very time of a `02 38`
+/// of the same skill, always of one actor).
+pub const OP_SKILL_ACCEPTED: [u8; 2] = [0x01, 0x38];
+
+/// The skill of an accepted cast of yours (`OP_SKILL_ACCEPTED`).
+pub fn skill_accepted(frame: &[u8]) -> Option<u32> {
+    let b = body(frame, OP_SKILL_ACCEPTED)?;
+    (b.len() == 7 && b[..3] == [0, 0, 0]).then(|| u32_at(b, 3)).flatten().filter(|s| (1..300_000_000).contains(s))
+}
+
 /// `47 38 <count u8> <skill u32, ms left varint>...`: your skills' running cooldowns, as they move.
 pub const OP_COOLDOWNS: [u8; 2] = [0x47, 0x38];
 pub const OP_SELF: [u8; 2] = [0x33, 0x36];
 pub const OP_ITEM: [u8; 2] = [0x1B, 0x56];
+/// `11 56`: your inventory, all of it, at login.
+pub const OP_INVENTORY: [u8; 2] = [0x11, 0x56];
 pub const OP_FIELD_BOSSES: [u8; 2] = [0x01, 0x91];
 pub const OP_SHOP: [u8; 2] = [0x91, 0x56];
 pub const OP_KILL: [u8; 2] = [0x04, 0x8D];
@@ -636,6 +649,39 @@ const KINA_ITEM: [u8; 4] = [0x3f, 0x33, 0x70, 0x37];
 /// The same opcode carries other stacks with other item bytes.
 pub fn kina(frame: &[u8]) -> Option<u64> {
     currency(frame, KINA_ITEM)
+}
+
+/// The item bytes of unbound (the golden coin) and bound Kina: the total the game shows is their sum.
+const KINA_UNBOUND: [u8; 4] = KINA_ITEM;
+const KINA_BOUND: [u8; 4] = [0x21, 0x33, 0x70, 0x37];
+
+/// A Kina record of your inventory: which Kina, its quantity and the record's state.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KinaRecord {
+    pub bound: bool,
+    pub qty: u64,
+    /// 1: the quantity you hold (the login's, a spend's). 2: the stack left your bag (the unbound
+    /// Kina put in the server storage, the owner's 2026-12-02 11:32 log: the record is sent again
+    /// as it was, with `02 11` where it had `01 00`).
+    pub state: u8,
+}
+
+/// The Kina records of an inventory frame: `... <slot u32> <u16> 00 00 <item u32> <qty u64> <state u8> ...`
+/// (the login's `11 56` lists them all, a change's `1b 56` those that changed: a spend sends the new
+/// quantity of bound Kina, 120,357 to 106,357 in the same log).
+pub fn kina_records(frame: &[u8]) -> Vec<KinaRecord> {
+    let Some(b) = body(frame, OP_ITEM).or_else(|| body(frame, OP_INVENTORY)) else { return Vec::new() };
+    let mut out = Vec::new();
+    for pos in 8..b.len().saturating_sub(13) {
+        let item = &b[pos..pos + 4];
+        let bound = if item == KINA_BOUND { true } else if item == KINA_UNBOUND { false } else { continue };
+        if b[pos - 2..pos] != [0, 0] {
+            continue;
+        }
+        let Some(qty) = u64_at(b, pos + 4).filter(|&q| q <= 10_000_000_000_000) else { continue };
+        out.push(KinaRecord { bound, qty, state: b[pos + 12] });
+    }
+    out
 }
 
 /// The Abyss Points balance, the same record as Kina's with the item byte 0x23: in the owner's

@@ -40,6 +40,8 @@ export interface TrackedCharacter {
   listedAt: number | null
   /** Their counters at the last login the overlay saw; null until then. */
   counters: CharacterCounters | null
+  /** Their unbound and bound Kina as last read: at login, then as they were spent or stored; missing until a login was seen. */
+  wallet?: { unbound: number; bound: number; at: number }
   /** What the game said of their Abyss corridors; missing until it said anything. */
   corridors?: CorridorLog
 }

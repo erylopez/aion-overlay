@@ -56,6 +56,8 @@ export const useApp = defineStore('app', () => {
   const nodes = ref<GatherNode[]>([])
   /** When each tracked skill's charges in use come back. */
   const cooldowns = ref<CooldownState>({})
+  /** The app knows which character is yours (see 'cooldowns:ready'). */
+  const cooldownsReady = ref(false)
   /** The character playing, as the key its Cooldowns settings are kept under; null until known. */
   const cooldownKey = computed(() => (status.value?.character && status.value.server ? characterId(status.value.server, status.value.character) : null))
   /** What that character tracks. */
@@ -168,6 +170,7 @@ export const useApp = defineStore('app', () => {
     api.on('tracker:cubes', (c) => (cubes.value = c))
     api.on('tracker:nodes', (n) => (nodes.value = n))
     api.on('cooldowns:changed', (c) => (cooldowns.value = c))
+    api.on('cooldowns:ready', (r) => (cooldownsReady.value = r))
     api.on('tracker:enemies', (e) => (enemies.value = e))
     api.on('tracker:target', (t) => (target.value = t))
     api.on('buffs:list', (b) => (buffs.value = b))
@@ -190,6 +193,7 @@ export const useApp = defineStore('app', () => {
     cubes.value = t.cubes
     nodes.value = t.nodes
     cooldowns.value = await api.invoke('cooldowns:get')
+    cooldownsReady.value = await api.invoke('cooldowns:ready')
     enemies.value = t.enemies
     target.value = t.target
     petMap.value = new Map(t.pets.map((p) => [p.id, p]))
@@ -234,7 +238,7 @@ export const useApp = defineStore('app', () => {
   }
 
   return {
-    settings, applicants, guild, nodes, cooldowns, cooldownKey, myCooldowns, status, pets, toasts, fighting, collectionView, shop, kina, kinaRate, kinaTimeline, abyss, abyssRate, abyssTimeline, rifts, alerting, timerFocus, fieldBosses, characters, guildEvents, pvpStats, cubes, enemies, target, buffs, hudEditing, panelVisible, ready, sessionSouls, recentPets, openPetId, nearby,
+    settings, applicants, guild, nodes, cooldowns, cooldownsReady, cooldownKey, myCooldowns, status, pets, toasts, fighting, collectionView, shop, kina, kinaRate, kinaTimeline, abyss, abyssRate, abyssTimeline, rifts, alerting, timerFocus, fieldBosses, characters, guildEvents, pvpStats, cubes, enemies, target, buffs, hudEditing, panelVisible, ready, sessionSouls, recentPets, openPetId, nearby,
     init, set, setHud, togglePin, openPet, hiddenPet,
   }
 })
