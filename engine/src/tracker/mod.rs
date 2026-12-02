@@ -842,7 +842,8 @@ impl Tracker {
             self.pending_counters = None;
             self.pending_counter.clear();
         }
-        if self.pending_wallet.is_some_and(|(at, _, _)| ts - at > ABYSS_WAIT_MS) {
+        // The login's inventory comes about 5 s before the record naming the character (12:08:04 and 12:08:09 in the 2026-12-02 12:07 log): it waits as long as the counters.
+        if self.pending_wallet.is_some_and(|(at, _, _)| ts - at > COUNTERS_WAIT_MS) {
             let name = self.store.current.clone();
             let server = name.as_ref().and_then(|n| self.store.characters.get(n)).and_then(|c| c.server);
             self.wallet_read(name, server);
@@ -2166,11 +2167,31 @@ mod tests {
         // The login's inventory: both stacks, and other things around them.
         let login = format!("0000000000000000{}{}00", rec("3f337037", 28_285_830, "0100"), rec("21337037", 120_357, "0101"));
         t.frame(1000, &hex_frame_op("1156", &login));
+        // The character's record follows the inventory by a few seconds.
+        t.frame(5_800, &character(5, "Ksix", 1406));
         t.frame(30_000, &hex_frame_op("1b56", &format!("010100{}", rec("3f337037", 28_285_830, "0211"))));
         t.frame(60_000, &hex_frame_op("1b56", &format!("010100{}", rec("21337037", 106_357, "0101"))));
         let ev = events.lock().unwrap();
         let wallets: Vec<(u64, u64)> = ev.iter().filter(|e| e["type"] == "wallet").map(|e| (e["unbound"].as_u64().unwrap(), e["bound"].as_u64().unwrap())).collect();
         assert_eq!(wallets, vec![(28_285_830, 120_357), (0, 120_357), (0, 106_357)]);
+    }
+
+    /// Switching characters (the owner's 2026-12-02 12:07 log): each login's inventory comes 5 s
+    /// before the record naming its character, and is that character's, not the last one's.
+    #[test]
+    fn a_login_inventory_belongs_to_the_character_that_follows_it() {
+        let (mut t, events) = tracker();
+        t.frame(500, &character(5, "Ksix", 1406));
+        let rec = |item: &str, qty: u64| {
+            let q: String = qty.to_le_bytes().iter().map(|b| format!("{b:02x}")).collect();
+            format!("f955050000350000{item}{q}0100000000000000000000000000")
+        };
+        t.frame(10_000, &hex_frame_op("1156", &format!("0000000000000000{}00", rec("21337037", 251_169))));
+        // 4.8 s later: the other character's record.
+        t.frame(14_800, &character(6, "Ksixx", 1406));
+        let ev = events.lock().unwrap();
+        let last = ev.iter().rev().find(|e| e["type"] == "wallet").expect("a wallet");
+        assert_eq!((last["name"].as_str(), last["bound"].as_u64(), last["unbound"].as_u64()), (Some("Ksixx"), Some(251_169), Some(0)));
     }
 
     #[test]
