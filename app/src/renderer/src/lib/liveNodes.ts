@@ -73,13 +73,15 @@ export function useLiveNodes(): ComputedRef<LiveNode[]> {
   return computed(() => liveNodes(store.nodes, store.settings.gatherables.pinned, clock.value))
 }
 
-/** A node just respawned, as the maps highlight it: its resource's icon, on that resource's own point. */
+/** A node that is up, as the maps highlight it (the freshest stand out): its resource's icon, on that resource's own point. */
 export interface Highlight {
   /** Game position (x, -y), moved onto the map's point for that resource when one is near. */
   position: [number, number]
   /** The resource's icon, relative to index.html; null when the map has none for it. */
   icon: string | null
   name: string
+  /** Respawned within the last few minutes (the others are merely up now). */
+  fresh: boolean
 }
 
 /** The node's position is a few metres off the map's point for it: the highlight goes on the point. */
@@ -88,7 +90,6 @@ const SNAP_UNITS = 1000
 export function highlights(list: LiveNode[], data: GatherData | null, world: number | null): Highlight[] {
   const out: Highlight[] = []
   for (const l of list) {
-    if (!l.fresh) continue
     const type = l.gatherId ? data?.types.find((g) => g.id === l.gatherId) : undefined
     let position = l.node.position
     if (type && world !== null) {
@@ -101,7 +102,7 @@ export function highlights(list: LiveNode[], data: GatherData | null, world: num
         }
       }
     }
-    out.push({ position, icon: type?.icon ?? null, name: l.name })
+    out.push({ position, icon: type?.icon ?? null, name: l.name, fresh: l.fresh })
   }
   return out
 }

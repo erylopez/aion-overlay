@@ -551,27 +551,33 @@ function draw(): void {
       if (inside([x, y], size)) ctx.drawImage(img, x - size / 2, y - size / 2, size, size)
     }
   }
-  // A node that just respawned: its icon again, bigger, with a glow behind it.
+  // Nodes that are up: an aquamarine plate behind their icon; one that just respawned has it bigger,
+  // brighter, and a ring spreading out of it (redrawn with the clock below).
   if (cfg.value.gatherables) {
+    const t = (Date.now() % 1400) / 1400
     for (const h of highlights(liveNodeList.value, gather.value, worldId.value)) {
       const [x, y] = at(h.position)
       if (!inside([x, y], size * 2)) continue
-      const big = size * 1.5
-      const img = h.icon ? icon(h.icon) : null
-      ctx.save()
-      ctx.shadowColor = '#5ef2d0'
-      ctx.shadowBlur = 14
-      if (img?.complete) {
-        // Twice, so the glow is strong enough to read on a bright map.
-        ctx.drawImage(img, x - big / 2, y - big / 2, big, big)
-        ctx.drawImage(img, x - big / 2, y - big / 2, big, big)
-      } else {
-        ctx.fillStyle = '#5ef2d0'
+      if (h.fresh) {
         ctx.beginPath()
-        ctx.arc(x, y, size * 0.45, 0, Math.PI * 2)
-        ctx.fill()
+        ctx.arc(x, y, size * (0.7 + 0.9 * t), 0, Math.PI * 2)
+        ctx.strokeStyle = `rgba(94, 242, 208, ${0.95 * (1 - t)})`
+        ctx.lineWidth = 2.5
+        ctx.stroke()
       }
-      ctx.restore()
+      const plate = size * (h.fresh ? 0.78 : 0.62)
+      ctx.beginPath()
+      ctx.arc(x, y, plate, 0, Math.PI * 2)
+      ctx.fillStyle = h.fresh ? 'rgba(94, 242, 208, 0.95)' : 'rgba(94, 242, 208, 0.6)'
+      ctx.fill()
+      ctx.strokeStyle = h.fresh ? '#ffffff' : 'rgba(255, 255, 255, 0.7)'
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+      const img = h.icon ? icon(h.icon) : null
+      if (img?.complete) {
+        const big = size * (h.fresh ? 1.15 : 0.95)
+        ctx.drawImage(img, x - big / 2, y - big / 2, big, big)
+      }
     }
   }
   // Pets' spawns: dots in their colour.
@@ -732,8 +738,13 @@ function logStats(): void {
 
 let snapTimer: ReturnType<typeof setInterval> | null = null
 let tickTimer: ReturnType<typeof setInterval> | null = null
+/** Redraws while a node that just respawned is on show: its ring spreads out. */
+let pulseTimer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   snapTimer = setInterval(snap, FRAME_MS)
+  pulseTimer = setInterval(() => {
+    if (found.value && liveNodeList.value.some((l) => l.fresh)) draw()
+  }, 100)
   tickTimer = setInterval(() => {
     now.value = Date.now()
     report()
@@ -758,6 +769,7 @@ onBeforeUnmount(() => {
   if (snapTimer) clearInterval(snapTimer)
   if (statsTimer) clearInterval(statsTimer)
   if (tickTimer) clearInterval(tickTimer)
+  if (pulseTimer) clearInterval(pulseTimer)
   for (const track of stream?.getTracks() ?? []) track.stop()
   stopPreview()
   worker.terminate()

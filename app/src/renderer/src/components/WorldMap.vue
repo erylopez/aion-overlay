@@ -24,7 +24,7 @@ const props = defineProps<{
   you?: [number, number] | null
   cubes?: [number, number][]
   /** Gathering nodes up now (fresh: just respawned): a glow under their icons. */
-  nodes?: { position: [number, number]; icon: string | null }[]
+  nodes?: { position: [number, number]; icon: string | null; fresh: boolean }[]
   /** Large Hidden Cubes: drawn aquamarine. */
   largeCubes?: [number, number][]
   /** Gatherables: each place as its icon, the name on hover. */
@@ -66,7 +66,7 @@ const iconPx = computed(() => {
 })
 const deathXY = computed(() => (props.death ? (project(props.world, props.death).map((v) => v * SIZE) as [number, number]) : null))
 const cubeXY = computed(() => (props.cubes ?? []).map((c) => project(props.world, c).map((v) => v * SIZE) as [number, number]))
-const nodeXY = computed(() => (props.nodes ?? []).map((n) => ({ xy: project(props.world, n.position).map((v) => v * SIZE) as [number, number], icon: n.icon })))
+const nodeXY = computed(() => (props.nodes ?? []).map((n) => ({ xy: project(props.world, n.position).map((v) => v * SIZE) as [number, number], icon: n.icon, fresh: n.fresh })))
 const largeXY = computed(() => (props.largeCubes ?? []).map((c) => project(props.world, c).map((v) => v * SIZE) as [number, number]))
 /** A golden cube's three faces, centred on 0,0, at `r` map units across. */
 function cubeFaces(r: number): { top: string; left: string; right: string } {
@@ -263,18 +263,21 @@ defineExpose({ fit, recentre })
             :height="iconPx / view.k"
           ><title>{{ layer.name }}</title></image>
         </g>
-        <!-- A node that just respawned: its icon again, bigger, with a pulsing glow behind. -->
+        <!-- Nodes that are up: an aquamarine plate behind their icon; one that just respawned also has its icon bigger and a ring spreading out of it. -->
         <g v-for="(n, i) in nodeXY" :key="`node-${i}`" class="pointer-events-none">
+          <circle v-if="n.fresh" :cx="n.xy[0]" :cy="n.xy[1]" :r="(iconPx * 0.7) / view.k" fill="none" stroke="#5ef2d0" :stroke-width="2 / view.k">
+            <animate attributeName="r" :values="`${(iconPx * 0.7) / view.k};${(iconPx * 1.6) / view.k}`" dur="1.4s" repeatCount="indefinite" />
+            <animate attributeName="stroke-opacity" values="0.95;0" dur="1.4s" repeatCount="indefinite" />
+          </circle>
+          <circle :cx="n.xy[0]" :cy="n.xy[1]" :r="(iconPx * (n.fresh ? 0.78 : 0.62)) / view.k" fill="#5ef2d0" :fill-opacity="n.fresh ? 0.95 : 0.6" stroke="#ffffff" :stroke-opacity="n.fresh ? 1 : 0.7" :stroke-width="1.4 / view.k" />
           <image
             v-if="n.icon"
             :href="n.icon"
-            :x="n.xy[0] - (iconPx * 1.5) / 2 / view.k"
-            :y="n.xy[1] - (iconPx * 1.5) / 2 / view.k"
-            :width="(iconPx * 1.5) / view.k"
-            :height="(iconPx * 1.5) / view.k"
-            class="node-glow"
+            :x="n.xy[0] - (iconPx * (n.fresh ? 1.15 : 0.95)) / 2 / view.k"
+            :y="n.xy[1] - (iconPx * (n.fresh ? 1.15 : 0.95)) / 2 / view.k"
+            :width="(iconPx * (n.fresh ? 1.15 : 0.95)) / view.k"
+            :height="(iconPx * (n.fresh ? 1.15 : 0.95)) / view.k"
           />
-          <circle v-else :cx="n.xy[0]" :cy="n.xy[1]" :r="8 / view.k" fill="#5ef2d0" fill-opacity="0.8" class="node-glow" />
         </g>
         <!-- Hidden Cubes: golden cubes. -->
         <g v-for="(c, i) in cubeXY" :key="`cube-${i}`" :transform="`translate(${c[0]} ${c[1]})`">
@@ -309,16 +312,3 @@ defineExpose({ fit, recentre })
     </div>
   </div>
 </template>
-
-<style scoped>
-.node-glow {
-  animation: node-glow 1.6s ease-in-out infinite;
-}
-@keyframes node-glow {
-  0%, 100% { filter: drop-shadow(0 0 2px #5ef2d0) drop-shadow(0 0 4px #5ef2d0); }
-  50% { filter: drop-shadow(0 0 5px #5ef2d0) drop-shadow(0 0 11px #5ef2d0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .node-glow { animation: none; filter: drop-shadow(0 0 4px #5ef2d0) drop-shadow(0 0 8px #5ef2d0); }
-}
-</style>
