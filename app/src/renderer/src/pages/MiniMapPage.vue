@@ -18,6 +18,8 @@ import { bridge } from '@/lib/bridge.ts'
 import { clampTo, cornerResize } from '@/lib/cornerResize.ts'
 import { plural, t } from '@/lib/i18n.ts'
 import { gatherLayers, useGatherables } from '@/lib/gatherables.ts'
+import { nearestFresh, useLiveNodes } from '@/lib/liveNodes.ts'
+import { meters } from '@/lib/cubes.ts'
 import { displayName } from '@/lib/petDb.ts'
 import { currentWorld, nearbyPets, useSpawns } from '@/lib/spawns.ts'
 import { windowDrag } from '@/lib/windowDrag.ts'
@@ -67,6 +69,9 @@ const layers = computed<MapLayer[]>(() =>
 /** The legend: the tracked pets (all with spawns in this zone). */
 const legend = tracked
 const cubes = computed(() => store.cubes.filter((c) => !isLargeCube(c)).map((c) => c.position))
+const liveList = useLiveNodes()
+const nodePins = computed(() => (cfg.value.gatherables ? liveList.value.map((l) => ({ position: l.node.position, fresh: l.fresh })) : []))
+const fresh = computed(() => (cfg.value.gatherables ? nearestFresh(liveList.value, store.nearby.position) : null))
 const largeCubes = computed(() => store.cubes.filter(isLargeCube).map((c) => c.position))
 /** Gatherables around you (Map page → Gatherables): the pinned ones, or all. */
 const gather = useGatherables()
@@ -211,6 +216,7 @@ onBeforeUnmount(() => observer?.disconnect())
             :you="store.nearby.position"
             :cubes="cubes"
             :large-cubes="largeCubes"
+            :nodes="nodePins"
             :icons="icons"
             :enemies="enemyPins"
             :death="death"
@@ -246,6 +252,11 @@ onBeforeUnmount(() => observer?.disconnect())
             />
             <span class="w-7 text-right text-[10px] tabular-nums">{{ Math.round(opacity * 100) }}%</span>
           </label>
+        </div>
+        <div v-if="fresh" class="flex items-center gap-1.5 border-t border-card px-2 py-1.5 text-[11px] font-semibold text-[#5ef2d0]">
+          <svg viewBox="0 0 16 16" class="size-3.5 shrink-0" :style="{ transform: `rotate(${fresh.angle}deg)` }" fill="currentColor"><path d="M8 1.5 12.5 13 8 10.6 3.5 13z" /></svg>
+          <span class="truncate">{{ t('{name} spawned', { name: fresh.live.name }) }}</span>
+          <span class="ml-auto shrink-0 tabular-nums">{{ meters(fresh.distance) }} {{ fresh.direction }}</span>
         </div>
         <div v-if="legend.length" class="flex flex-wrap gap-x-2 gap-y-1 px-2 py-1.5">
           <span v-for="lg in legend" :key="lg.id" class="flex min-w-0 items-center gap-1 text-[11px] text-dark" :title="displayName(pet(lg.id))">

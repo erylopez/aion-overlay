@@ -20,6 +20,7 @@ import { displayName } from '@/lib/petDb.ts'
 import { currentWorld, nearbyPets, useSpawns } from '@/lib/spawns.ts'
 import { plural, t } from '@/lib/i18n.ts'
 import { useApp } from '@/stores/app.ts'
+import { useLiveNodes } from '@/lib/liveNodes.ts'
 import { blankPet, isLargeCube, MAX_LEVEL } from '@shared/tracker.ts'
 import { SETTINGS_DEFAULTS } from '@shared/settings.ts'
 
@@ -97,6 +98,8 @@ const layers = computed<MapLayer[]>(() => {
   ]
 })
 const cubes = computed(() => (inZone.value && showCubes.value ? store.cubes.filter((c) => !isLargeCube(c)).map((c) => c.position) : []))
+const live = useLiveNodes()
+const nodePins = computed(() => (inZone.value ? live.value.map((l) => ({ position: l.node.position, fresh: l.fresh })) : []))
 const largeCubes = computed(() => (inZone.value && showCubes.value ? store.cubes.filter(isLargeCube).map((c) => c.position) : []))
 const you = computed(() => (inZone.value ? store.nearby.position : null))
 
@@ -165,7 +168,7 @@ const pct = (v: number): string => `${Math.round(v * 100)}%`
         </div>
       </aside>
       <div class="h-[calc(100vh-15rem)] min-h-[420px] overflow-hidden rounded-xl border border-card">
-        <WorldMap v-if="world" :world="world" :layers="layers" :focus="focus" :you="you" :cubes="cubes" :large-cubes="largeCubes" :icons="icons" :death="death" />
+        <WorldMap v-if="world" :world="world" :layers="layers" :focus="focus" :you="you" :cubes="cubes" :large-cubes="largeCubes" :nodes="nodePins" :icons="icons" :death="death" />
         <div v-else class="flex h-full items-center justify-center text-sm text-darker">{{ t('Loading maps…') }}</div>
       </div>
     </div>

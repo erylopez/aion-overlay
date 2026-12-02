@@ -66,6 +66,19 @@ export const NO_NEARBY: Nearby = { world: null, position: null, positionAt: null
 /** Can attack you: PvP on, or anyone in the Abyss (where they stand, or the zone you are in), where everyone fights. */
 export const canAttack = (e: Enemy, abyss = false): boolean => abyss || !!e.pvp || !!e.openPvp
 
+/** A gathering node in view (within about 100 m), as the engine lists it. */
+export interface GatherNode {
+  id: number
+  template: number
+  /** Where it is, in the map data's (x, -y), as Nearby gives yours. */
+  position: [number, number]
+  /** When it spawned (ms since epoch): a node that just respawned says so; null when its record has no time. */
+  createdAt: number | null
+}
+
+/** A node spawned this recently just respawned (a depleted one is back after about four minutes). */
+export const FRESH_NODE_MS = 5 * 60_000
+
 /** A pet the collection has no record of yet (seen nearby, or opened from the map). */
 export const blankPet = (id: number): Pet => ({ id, name: null, souls: 0, level: 0, levelEstimated: true, crystals: 0, session: 0 })
 

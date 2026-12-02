@@ -875,6 +875,7 @@ export const ES: Record<string, string> = {
   '{n} boss fights saved': '{n} peleas de boss guardadas',
   '{n} cube': '{n} cube',
   '{n} cubes': '{n} cubes',
+  '{name} spawned': '{name} apareció',
   '{n} d ago': 'hace {n} d',
   '{n} damage': '{n} de daño',
   '{n} field boss alive in Verteron right now.': '{n} field boss vivo en Verteron ahora mismo.',

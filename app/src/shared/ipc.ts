@@ -19,7 +19,7 @@ import type { GuildEventDetail, GuildEventsState, Rsvp } from './guildEvents.ts'
 import type { CustomSoundResult, SoundSlot } from './sounds.ts'
 import type { Point, Rect, SettingKey, Settings } from './settings.ts'
 import type { FieldBosses, TimerAlert, TimerId } from './timers.ts'
-import type { Cube, Enemy, Nearby, TargetPlayer, Pet, PvpKill, PvpSummary, ShopStock, SoulToast, TrackerStatus } from './tracker.ts'
+import type { Cube, Enemy, GatherNode, Nearby, TargetPlayer, Pet, PvpKill, PvpSummary, ShopStock, SoulToast, TrackerStatus } from './tracker.ts'
 
 /** Renderer → main, request/response. */
 export interface InvokeChannels {
@@ -30,7 +30,7 @@ export interface InvokeChannels {
   'settings:all': { args: []; result: Settings }
   'settings:set': { args: [key: SettingKey, value: unknown]; result: void }
 
-  'tracker:get': { args: [fullPvp?: boolean]; result: { status: TrackerStatus; pets: Pet[]; nearby: Nearby; shop: ShopStock[]; kina: KinaSession; abyss: AbyssSession; rifts: RiftFarm[]; fieldBosses: FieldBosses; pvp: PvpKill[]; pvpSummary?: PvpSummary; cubes: Cube[]; enemies: Enemy[]; target: TargetPlayer | null } }
+  'tracker:get': { args: [fullPvp?: boolean]; result: { status: TrackerStatus; pets: Pet[]; nearby: Nearby; shop: ShopStock[]; kina: KinaSession; abyss: AbyssSession; rifts: RiftFarm[]; fieldBosses: FieldBosses; pvp: PvpKill[]; pvpSummary?: PvpSummary; cubes: Cube[]; nodes: GatherNode[]; enemies: Enemy[]; target: TargetPlayer | null } }
   /** Markers on the game's map: drag a box around it (opens the picker). */
   'gamemap:pick': { args: []; result: void }
   /** From the picker: the box dragged, in its own coordinates; null when cancelled. */
@@ -220,6 +220,8 @@ export interface EventChannels {
   'tracker:nearby': Nearby
   /** The Hidden Cubes in view, whenever they change. */
   'tracker:cubes': Cube[]
+  /** The gathering nodes in view, whenever they change. */
+  'tracker:nodes': GatherNode[]
   'tracker:enemies': Enemy[]
   'tracker:target': TargetPlayer | null
   /** You killed something (at most every 5 s): keeps the HUD up between souls. */
@@ -313,5 +315,5 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
 ]
 
 export const EVENT_CHANNELS: readonly EventChannel[] = [
-  'settings:changed', 'tracker:status', 'tracker:pets', 'tracker:pet', 'tracker:soul', 'tracker:nearby', 'tracker:cubes', 'tracker:enemies', 'applicants:changed', 'guild:changed', 'tracker:target', 'tracker:combat', 'tracker:shop', 'tracker:kina', 'tracker:abyss', 'tracker:rifts', 'tracker:fieldBosses', 'characters:changed', 'gamemap:preview', 'gamemap:state', 'tracker:pvp', 'tracker:pvpSummary', 'tracker:pvpKill', 'panel:showPet', 'panel:showTimers', 'timers:alert', 'timers:alerting', 'hud:editing', 'panel:visible', 'panel:maximized', 'meter:dps', 'details:source', 'history:changed', 'buffs:list', 'overlays:hidden', 'recordings:changed', 'packets:state', 'dummy:state', 'update:state', 'guildEvents:state', 'guildEvents:changed',
+  'settings:changed', 'tracker:status', 'tracker:pets', 'tracker:pet', 'tracker:soul', 'tracker:nearby', 'tracker:cubes', 'tracker:nodes', 'tracker:enemies', 'applicants:changed', 'guild:changed', 'tracker:target', 'tracker:combat', 'tracker:shop', 'tracker:kina', 'tracker:abyss', 'tracker:rifts', 'tracker:fieldBosses', 'characters:changed', 'gamemap:preview', 'gamemap:state', 'tracker:pvp', 'tracker:pvpSummary', 'tracker:pvpKill', 'panel:showPet', 'panel:showTimers', 'timers:alert', 'timers:alerting', 'hud:editing', 'panel:visible', 'panel:maximized', 'meter:dps', 'details:source', 'history:changed', 'buffs:list', 'overlays:hidden', 'recordings:changed', 'packets:state', 'dummy:state', 'update:state', 'guildEvents:state', 'guildEvents:changed',
 ]

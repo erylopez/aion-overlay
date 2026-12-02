@@ -27,7 +27,7 @@ import { pvpLog } from './pvpLog.ts'
 import { abyss } from './abyss.ts'
 import type { AbyssSession, RiftFarm } from '../shared/abyss.ts'
 import { serverFaction, serverRegion } from '../shared/servers.ts'
-import { GAME_ACTIVE_S, NO_NEARBY, type Cube, type Enemy, type Nearby, type TargetPlayer, type Pet, type PvpKill, type ShopItem, type ShopStock, type SoulToast, type TrackerStatus } from '../shared/tracker.ts'
+import { GAME_ACTIVE_S, NO_NEARBY, type Cube, type Enemy, type GatherNode, type Nearby, type TargetPlayer, type Pet, type PvpKill, type ShopItem, type ShopStock, type SoulToast, type TrackerStatus } from '../shared/tracker.ts'
 import { tr } from './i18n.ts'
 
 const RESTART_DELAYS_MS = [1000, 3000, 10000, 30000]
@@ -44,6 +44,8 @@ const pets = new Map<number, Pet>()
 let nearby: Nearby = NO_NEARBY
 /** The Hidden Cubes in view, as the engine last listed them. */
 let cubes: Cube[] = []
+/** The gathering nodes in view, as the engine last listed them. */
+let nodes: GatherNode[] = []
 /** Players of the other faction in view, as the engine last listed them. */
 let enemies: Enemy[] = []
 /** The player you last targeted. */
@@ -362,6 +364,10 @@ function handleLine(line: string): void {
     case 'combat':
       broadcast('tracker:combat', Date.now())
       break
+    case 'nodes':
+      nodes = ev['nodes'] as GatherNode[]
+      broadcast('tracker:nodes', nodes)
+      break
     case 'cubes': {
       const before = new Map(cubes.map((c) => [c.id, c.seenAt]))
       const now = Date.now()
@@ -504,6 +510,7 @@ export const tracker = {
   pets: (): Pet[] => [...pets.values()],
   nearby: (): Nearby => nearby,
   cubes: (): Cube[] => cubes,
+  nodes: (): GatherNode[] => nodes,
   enemies: (): Enemy[] => enemies,
   target: (): TargetPlayer | null => target,
   shop: (): ShopStock[] => currentShop(),

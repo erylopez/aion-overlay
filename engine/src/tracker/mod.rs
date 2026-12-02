@@ -95,6 +95,14 @@ const CUBE_TEMPLATES: [u32; 27] = [
     3_682_560, // Special_HiddenCube
 ];
 
+/// The object templates that are gathering nodes (ores, gems, logs, plants, Empyrean traces):
+/// 15000xx and 15500xx (Verteron's and Altgard's), 1590001-2 and the Verteron traces. From another
+/// overlay's author, checked here on Odyle 1500000 and Orichalcum 1500004 spawns against the
+/// gatherables' map points (within 2-4 m, the 2026-11 and 12-02 logs).
+fn is_node(template: u32) -> bool {
+    (1_500_000..1_500_100).contains(&template) || (1_550_000..1_550_100).contains(&template) || (1_590_001..=1_590_002).contains(&template) || [1_200_860, 1_200_865, 1_200_868].contains(&template)
+}
+
 pub type Emit = Box<dyn Fn(Value) + Send + Sync>;
 
 pub struct Tracker {
@@ -151,6 +159,8 @@ pub struct Tracker {
 
     /// The Hidden Cubes in view (sent once you are within about 100 m): object id -> cube.
     cubes: HashMap<u32, p::ObjectSpawn>,
+    /// The gathering nodes in view, the same way: object id -> node (`is_node`).
+    nodes: HashMap<u32, p::ObjectSpawn>,
     /// Players in view and their legions, for the kill feed; cleared on each zone load.
     players: HashMap<u32, p::Player>,
     /// Names of players known only from a kill credit (name, server, legion), by entity: who a
@@ -232,6 +242,7 @@ impl Tracker {
             position_exact: false,
             nearby_dirty: false,
             cubes: HashMap::new(),
+            nodes: HashMap::new(),
             players: HashMap::new(),
             named: HashMap::new(),
             enemies: HashMap::new(),
@@ -334,6 +345,22 @@ impl Tracker {
                 })
                 .collect(),
         )
+    }
+
+    /// The gathering nodes in view, as the overlay shows them (like `cubes`): a node that respawned
+    /// says so by its creation time.
+    pub fn nodes(&self) -> Value {
+        let mut list: Vec<&p::ObjectSpawn> = self.nodes.values().collect();
+        list.sort_by_key(|c| c.id);
+        Value::Array(
+            list.into_iter()
+                .map(|c| json!({ "id": c.id, "template": c.template, "position": [c.x.round() as i64, (-c.y).round() as i64], "createdAt": c.created_ms }))
+                .collect(),
+        )
+    }
+
+    fn nodes_changed(&self, ts: i64) {
+        (self.emit)(json!({ "type": "nodes", "ts": ts, "nodes": self.nodes() }));
     }
 
     fn cubes_changed(&self, ts: i64) {
@@ -667,6 +694,10 @@ impl Tracker {
     }
 
     fn clear_cubes(&mut self) {
+        if !self.nodes.is_empty() {
+            self.nodes.clear();
+            (self.emit)(json!({ "type": "nodes", "nodes": [] }));
+        }
         if !self.cubes.is_empty() {
             self.cubes.clear();
             (self.emit)(json!({ "type": "cubes", "cubes": [] }));
@@ -778,6 +809,9 @@ impl Tracker {
             }
             p::OP_OBJECT_SPAWN => {
                 if let Some(o) = p::object_spawn(f) {
+                    if is_node(o.template) && self.nodes.insert(o.id, o).is_none() {
+                        self.nodes_changed(ts);
+                    }
                     if CUBE_TEMPLATES.contains(&o.template) && self.cubes.insert(o.id, o).is_none() {
                         tracing::info!("hidden cube {} (template {}) at {:.0}, {:.0}", o.id, o.template, o.x, o.y);
                         self.cubes_changed(ts);
@@ -787,6 +821,9 @@ impl Tracker {
             p::OP_OBJECT_REMOVED => {
                 // Opened (04) or out of range (01): either way not there for you any more.
                 if let Some((id, reason)) = p::object_removed(f) {
+                    if self.nodes.remove(&id).is_some() {
+                        self.nodes_changed(ts);
+                    }
                     if self.cubes.remove(&id).is_some() {
                         tracing::info!("hidden cube {id} gone (reason {reason})");
                         self.cubes_changed(ts);
@@ -1895,6 +1932,33 @@ mod tests {
         assert!(t.cubes().as_array().unwrap().is_empty());
         let reported = events.lock().unwrap().iter().filter(|e| e["type"] == "cubes").count();
         assert_eq!(reported, 2, "once in view, once opened");
+    }
+
+    #[test]
+    fn a_gathering_node_in_view_is_reported_until_it_is_gathered() {
+        let (mut t, events) = tracker();
+        let node = |id: u8, template: u32, created: u64| {
+            let mut b = vec![id, 0x04, 0x00];
+            b.extend(template.to_le_bytes());
+            for v in [-50205.0f32, 126283.0, 15449.0, 0.0, 0.0] {
+                b.extend(v.to_le_bytes());
+            }
+            b.extend([1, 1, 1]);
+            b.extend(created.to_le_bytes());
+            frame(p::OP_OBJECT_SPAWN, &b)
+        };
+        t.frame(1000, &node(0x21, 1_500_020, 1_792_350_000_000)); // Sapphire
+        t.frame(1100, &node(0x22, 1_200_039, 1_792_350_000_000)); // a cube: not a node
+        t.frame(1200, &node(0x23, 1_400_359, 1_792_350_000_000)); // some other object
+        let shown = t.nodes();
+        assert_eq!(shown.as_array().unwrap().len(), 1);
+        assert_eq!((&shown[0]["template"], &shown[0]["position"]), (&json!(1_500_020), &json!([-50205, -126283])));
+        assert_eq!(shown[0]["createdAt"], json!(1_792_350_000_000u64));
+        // Gathered (reason 04): gone.
+        t.frame(2000, &frame(p::OP_OBJECT_REMOVED, &[0x21, 0x04, 0x00]));
+        assert!(t.nodes().as_array().unwrap().is_empty());
+        let reported = events.lock().unwrap().iter().filter(|e| e["type"] == "nodes").count();
+        assert_eq!(reported, 2, "once in view, once gathered");
     }
 
     #[test]

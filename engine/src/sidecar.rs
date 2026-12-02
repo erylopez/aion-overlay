@@ -31,6 +31,8 @@
 //!   {"type": "nearby", "world": 1010, "position": [x, y] | null, "monsters": [{"npc", "count"}]}
 //!   {"type": "cubes", "cubes": [{"id", "template", "position": [x, y], "height", "createdAt": ms | null}]}
 //!                                                     the Hidden Cubes in view (within ~100 m), when they change
+//!   {"type": "nodes", "nodes": [{"id", "template", "position": [x, y], "createdAt": ms | null}]}
+//!                                                     the gathering nodes in view, when they change
 //!   {"type": "dps", ...DpsData}                       the meter, when it changes (else every 5 s)
 //!   {"type": "ping", "ms": 42 | null}                 your ping to the game server, when it changes
 //!   {"type": "buffs", "buffs": [{"id", "stacks", "endsAt", "startedAt", "by", "skill", "mine", "debuff", "passive"}]}
@@ -469,6 +471,7 @@ impl Sidecar {
                     emit(&event("snapshot", json!({ "pets": t.snapshot() })));
                     emit(&event("nearby", t.nearby()));
                     emit(&event("cubes", json!({ "cubes": t.cubes() })));
+                    emit(&event("nodes", json!({ "nodes": t.nodes() })));
                 }
                 "set" => {
                     let souls = msg["souls"].as_u64().ok_or("no souls")? as u32;

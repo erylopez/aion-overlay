@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, toRaw } from 'vue'
 import { SETTINGS_DEFAULTS, type SettingKey, type Settings } from '@shared/settings.ts'
-import { MAX_LEVEL, pvpSummary, NO_NEARBY, type Cube, type Enemy, type Nearby, type TargetPlayer, type Pet, type ShopStock, type SoulToast, type TrackerStatus } from '@shared/tracker.ts'
+import { MAX_LEVEL, pvpSummary, NO_NEARBY, type Cube, type Enemy, type GatherNode, type Nearby, type TargetPlayer, type Pet, type ShopStock, type SoulToast, type TrackerStatus } from '@shared/tracker.ts'
 import { kinaPerHour, kinaSeries, NO_KINA, type KinaSession } from '@shared/kina.ts'
 import { NO_ABYSS, type AbyssSession, type RiftFarm } from '@shared/abyss.ts'
 import { perHour, series } from '@shared/earnings.ts'
@@ -50,6 +50,8 @@ export const useApp = defineStore('app', () => {
   /** The Hidden Cubes in view (within about 100 m). */
   const pvpStats = ref(pvpSummary([]))
   const cubes = ref<Cube[]>([])
+  /** The gathering nodes in view. */
+  const nodes = ref<GatherNode[]>([])
   const enemies = ref<Enemy[]>([])
   const target = ref<TargetPlayer | null>(null)
   /** What is on your character (while the buffs overlay is on). */
@@ -156,6 +158,7 @@ export const useApp = defineStore('app', () => {
     })
     api.on('tracker:pvpSummary', (s) => (pvpStats.value = s))
     api.on('tracker:cubes', (c) => (cubes.value = c))
+    api.on('tracker:nodes', (n) => (nodes.value = n))
     api.on('tracker:enemies', (e) => (enemies.value = e))
     api.on('tracker:target', (t) => (target.value = t))
     api.on('buffs:list', (b) => (buffs.value = b))
@@ -176,6 +179,7 @@ export const useApp = defineStore('app', () => {
     status.value = t.status
     pvpStats.value = t.pvpSummary ?? pvpSummary(t.pvp)
     cubes.value = t.cubes
+    nodes.value = t.nodes
     enemies.value = t.enemies
     target.value = t.target
     petMap.value = new Map(t.pets.map((p) => [p.id, p]))
@@ -220,7 +224,7 @@ export const useApp = defineStore('app', () => {
   }
 
   return {
-    settings, applicants, guild, status, pets, toasts, fighting, collectionView, shop, kina, kinaRate, kinaTimeline, abyss, abyssRate, abyssTimeline, rifts, alerting, timerFocus, fieldBosses, characters, guildEvents, pvpStats, cubes, enemies, target, buffs, hudEditing, panelVisible, ready, sessionSouls, recentPets, openPetId, nearby,
+    settings, applicants, guild, nodes, status, pets, toasts, fighting, collectionView, shop, kina, kinaRate, kinaTimeline, abyss, abyssRate, abyssTimeline, rifts, alerting, timerFocus, fieldBosses, characters, guildEvents, pvpStats, cubes, enemies, target, buffs, hudEditing, panelVisible, ready, sessionSouls, recentPets, openPetId, nearby,
     init, set, setHud, togglePin, openPet, hiddenPet,
   }
 })

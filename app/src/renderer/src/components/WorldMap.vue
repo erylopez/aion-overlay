@@ -23,6 +23,8 @@ const props = defineProps<{
   focus: [number, number][]
   you?: [number, number] | null
   cubes?: [number, number][]
+  /** Gathering nodes up now (fresh: just respawned): a glow under their icons. */
+  nodes?: { position: [number, number]; fresh: boolean }[]
   /** Large Hidden Cubes: drawn aquamarine. */
   largeCubes?: [number, number][]
   /** Gatherables: each place as its icon, the name on hover. */
@@ -64,6 +66,7 @@ const iconPx = computed(() => {
 })
 const deathXY = computed(() => (props.death ? (project(props.world, props.death).map((v) => v * SIZE) as [number, number]) : null))
 const cubeXY = computed(() => (props.cubes ?? []).map((c) => project(props.world, c).map((v) => v * SIZE) as [number, number]))
+const nodeXY = computed(() => (props.nodes ?? []).map((n) => ({ xy: project(props.world, n.position).map((v) => v * SIZE) as [number, number], fresh: n.fresh })))
 const largeXY = computed(() => (props.largeCubes ?? []).map((c) => project(props.world, c).map((v) => v * SIZE) as [number, number]))
 /** A golden cube's three faces, centred on 0,0, at `r` map units across. */
 function cubeFaces(r: number): { top: string; left: string; right: string } {
@@ -248,6 +251,11 @@ defineExpose({ fit, recentre })
             :stroke-width="(layer.active ? 1.5 : 1) / view.k"
           />
         </template>
+        <!-- Nodes up now: a ring, and a pulsing glow for one that just respawned. -->
+        <g v-for="(n, i) in nodeXY" :key="`node-${i}`" :transform="`translate(${n.xy[0]} ${n.xy[1]})`" class="pointer-events-none">
+          <circle v-if="n.fresh" :r="14 / view.k" fill="#5ef2d0" fill-opacity="0.28" class="node-pulse" />
+          <circle :r="(n.fresh ? 7 : 5.5) / view.k" fill="none" :stroke="n.fresh ? '#5ef2d0' : '#ffffff'" :stroke-opacity="n.fresh ? 1 : 0.7" :stroke-width="(n.fresh ? 1.8 : 1.2) / view.k" />
+        </g>
         <!-- Gatherables: their icons, under the cubes and pins. -->
         <g v-for="layer in iconXY" :key="`icon-${layer.key}`">
           <image
@@ -293,3 +301,16 @@ defineExpose({ fit, recentre })
     </div>
   </div>
 </template>
+
+<style scoped>
+.node-pulse {
+  animation: node-pulse 1.6s ease-in-out infinite;
+}
+@keyframes node-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node-pulse { animation: none; }
+}
+</style>

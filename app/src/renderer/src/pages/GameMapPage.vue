@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bridge } from '@/lib/bridge.ts'
 import { gatherLayers, useGatherables } from '@/lib/gatherables.ts'
+import { nearestFresh, useLiveNodes } from '@/lib/liveNodes.ts'
 import { currentWorld, mapImage, nearbyPets, project, useSpawns } from '@/lib/spawns.ts'
 import { useApp } from '@/stores/app.ts'
 import MapVision from '@/workers/mapVision.ts?worker'
@@ -497,6 +498,8 @@ const pets = computed(() => {
 })
 const gatherables = computed(() => (cfg.value.gatherables ? gatherLayers(gather.value, worldId.value, store.settings.gatherables.pinned) : []))
 
+const liveNodeList = useLiveNodes()
+
 function draw(): void {
   const el = canvas.value
   if (!el) return
@@ -540,6 +543,27 @@ function draw(): void {
 
   // Gatherables: their icons, a little bigger as the map zooms in.
   const size = Math.min(26, Math.max(12, 8 + scale * 4))
+  // Nodes up now: a ring under their icons, and a glow for one that just respawned.
+  if (cfg.value.gatherables) {
+    for (const l of liveNodeList.value) {
+      const [x, y] = at(l.node.position)
+      if (!inside([x, y], size * 2)) continue
+      if (l.fresh) {
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, size * 1.6)
+        glow.addColorStop(0, 'rgba(94, 242, 208, 0.75)')
+        glow.addColorStop(1, 'rgba(94, 242, 208, 0)')
+        ctx.fillStyle = glow
+        ctx.beginPath()
+        ctx.arc(x, y, size * 1.6, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.beginPath()
+      ctx.arc(x, y, size * 0.75, 0, Math.PI * 2)
+      ctx.lineWidth = l.fresh ? 2.5 : 1.5
+      ctx.strokeStyle = l.fresh ? '#5ef2d0' : 'rgba(255, 255, 255, 0.7)'
+      ctx.stroke()
+    }
+  }
   for (const layer of gatherables.value) {
     const img = icon(layer.icon)
     if (!img.complete) continue
@@ -580,6 +604,41 @@ function draw(): void {
       ctx.stroke()
     }
   }
+  // The nearest node that just respawned: its name, how far and an arrow to it, along the bottom.
+  const near = cfg.value.gatherables ? nearestFresh(liveNodeList.value, store.nearby.position) : null
+  if (near) {
+    const text = `${near.live.name} spawned`
+    const dist = `${Math.round(near.distance / 100)} m ${near.direction}`
+    ctx.font = '600 11px Inter Variable, Segoe UI, sans-serif'
+    const bar = Math.min(W - 8, 30 + ctx.measureText(text).width + 8 + ctx.measureText(dist).width + 12)
+    const x0 = (W - bar) / 2
+    const y0 = H - 26
+    ctx.fillStyle = 'rgba(9, 9, 11, 0.82)'
+    ctx.strokeStyle = 'rgba(94, 242, 208, 0.6)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.roundRect(x0, y0, bar, 20, 6)
+    ctx.fill()
+    ctx.stroke()
+    // The arrow points along the bearing (north is up on the map).
+    ctx.save()
+    ctx.translate(x0 + 14, y0 + 10)
+    ctx.rotate((near.angle * Math.PI) / 180)
+    ctx.fillStyle = '#5ef2d0'
+    ctx.beginPath()
+    ctx.moveTo(0, -7)
+    ctx.lineTo(5.5, 6)
+    ctx.lineTo(0, 3.2)
+    ctx.lineTo(-5.5, 6)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#5ef2d0'
+    ctx.fillText(text, x0 + 28, y0 + 14)
+    ctx.textAlign = 'right'
+    ctx.fillText(dist, x0 + bar - 8, y0 + 14)
+  }
   // Where you last died, in this zone: a skull.
   const death = store.pvpStats.death
   if (death && death.place.world === worldId.value) {
@@ -613,7 +672,7 @@ function draw(): void {
     }
   }
 }
-watch([() => placed.value?.m, found, gatherables, pets, () => store.cubes, () => store.enemies, () => store.pvpStats.death, cfg, capture], draw)
+watch([() => placed.value?.m, found, gatherables, pets, () => store.cubes, liveNodeList, () => store.enemies, () => store.pvpStats.death, cfg, capture], draw)
 
 // ---- the loop, and what the Map page shows ------------------------------------------------------
 
