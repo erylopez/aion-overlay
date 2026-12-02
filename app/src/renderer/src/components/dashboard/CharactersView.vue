@@ -204,15 +204,13 @@ function corridorTitle(list: CorridorState[]): string {
           </div>
           <!-- Their Kina as last read (the game's total is the two together). -->
           <div v-if="r.c.wallet" class="space-y-0.5 border-t border-card bg-dark/60 px-3 py-1.5 text-[11px] tabular-nums" :title="walletTitle(r.c.wallet)">
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5" :title="t('Unbound')">
               <img :src="ICONS.unbound" alt="" draggable="false" class="size-4 shrink-0" />
               <span class="font-semibold">{{ num(r.c.wallet.unbound) }}</span>
-              <span class="ml-auto text-darkest">{{ t('Unbound') }}</span>
             </div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5" :title="t('Bound')">
               <img :src="ICONS.bound" alt="" draggable="false" class="size-4 shrink-0" />
               <span class="font-semibold">{{ num(r.c.wallet.bound) }}</span>
-              <span class="ml-auto text-darkest">{{ t('Bound') }}</span>
             </div>
           </div>
         </div>
