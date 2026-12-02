@@ -253,9 +253,9 @@ onBeforeUnmount(() => observer?.disconnect())
             <span class="w-7 text-right text-[10px] tabular-nums">{{ Math.round(opacity * 100) }}%</span>
           </label>
         </div>
-        <div v-if="fresh" class="flex items-center gap-1.5 border-t border-card px-2 py-1.5 text-[11px] font-semibold text-[#5ef2d0]">
+        <div v-if="fresh" :class="['flex items-center gap-1.5 border-t border-card px-2 py-1.5 text-[11px] font-semibold', fresh.live.fresh ? 'text-[#5ef2d0]' : 'text-dark']">
           <svg viewBox="0 0 16 16" class="size-3.5 shrink-0" :style="{ transform: `rotate(${fresh.angle}deg)` }" fill="currentColor"><path d="M8 1.5 12.5 13 8 10.6 3.5 13z" /></svg>
-          <span class="truncate">{{ t('{name} spawned', { name: fresh.live.name }) }}</span>
+          <span class="truncate">{{ fresh.live.fresh ? t('{name} spawned', { name: fresh.live.name }) : fresh.live.name }}</span>
           <span class="ml-auto shrink-0 tabular-nums">{{ meters(fresh.distance) }} {{ fresh.direction }}</span>
         </div>
         <div v-if="legend.length" class="flex flex-wrap gap-x-2 gap-y-1 px-2 py-1.5">

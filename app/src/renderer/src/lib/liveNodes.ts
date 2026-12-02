@@ -43,16 +43,15 @@ export interface NodeBearing {
   angle: number
 }
 
-/** The nearest fresh node, with how far and which way; null without one, or without your position. */
+/** The node to point at: the nearest that just respawned, else the nearest that is up; null without one, or without your position. */
 export function nearestFresh(list: LiveNode[], you: [number, number] | null): NodeBearing | null {
   if (!you) return null
   let best: NodeBearing | null = null
   for (const live of list) {
-    if (!live.fresh) continue
     const dx = live.node.position[0] - you[0]
     const dy = live.node.position[1] - you[1]
     const distance = Math.hypot(dx, dy)
-    if (best && distance >= best.distance) continue
+    if (best && (best.live.fresh && !live.fresh || (best.live.fresh === live.fresh && distance >= best.distance))) continue
     const angle = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360
     best = { live, distance, direction: COMPASS[Math.round(angle / 45) % 8]!, angle }
   }

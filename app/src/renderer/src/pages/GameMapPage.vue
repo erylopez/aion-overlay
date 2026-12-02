@@ -612,17 +612,18 @@ function draw(): void {
       ctx.stroke()
     }
   }
-  // The nearest node that just respawned: its name, how far and an arrow to it, along the bottom.
+  // The nearest node that just respawned (else the nearest up): its name, how far and an arrow to it, along the bottom.
   const near = cfg.value.gatherables ? nearestFresh(liveNodeList.value, store.nearby.position) : null
   if (near) {
-    const text = `${near.live.name} spawned`
+    const text = near.live.fresh ? `${near.live.name} spawned` : near.live.name
     const dist = `${Math.round(near.distance / 100)} m ${near.direction}`
     ctx.font = '600 11px Inter Variable, Segoe UI, sans-serif'
     const bar = Math.min(W - 8, 30 + ctx.measureText(text).width + 8 + ctx.measureText(dist).width + 12)
     const x0 = (W - bar) / 2
     const y0 = H - 26
     ctx.fillStyle = 'rgba(9, 9, 11, 0.82)'
-    ctx.strokeStyle = 'rgba(94, 242, 208, 0.6)'
+    const tint = near.live.fresh ? '#5ef2d0' : '#d4d4d8'
+    ctx.strokeStyle = near.live.fresh ? 'rgba(94, 242, 208, 0.6)' : 'rgba(212, 212, 216, 0.4)'
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.roundRect(x0, y0, bar, 20, 6)
@@ -632,7 +633,7 @@ function draw(): void {
     ctx.save()
     ctx.translate(x0 + 14, y0 + 10)
     ctx.rotate((near.angle * Math.PI) / 180)
-    ctx.fillStyle = '#5ef2d0'
+    ctx.fillStyle = tint
     ctx.beginPath()
     ctx.moveTo(0, -7)
     ctx.lineTo(5.5, 6)
@@ -642,7 +643,7 @@ function draw(): void {
     ctx.fill()
     ctx.restore()
     ctx.textAlign = 'left'
-    ctx.fillStyle = '#5ef2d0'
+    ctx.fillStyle = tint
     ctx.fillText(text, x0 + 28, y0 + 14)
     ctx.textAlign = 'right'
     ctx.fillText(dist, x0 + bar - 8, y0 + 14)
