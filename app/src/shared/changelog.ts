@@ -11,6 +11,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.3.17',
+    items: [
+      "Updated for the 2026-12-16 patch: the new monsters, bosses (Nightmare Layer II) and renamed ones are named in the meter, and the skill and buff names (Tempest's Call, Furor) are current.",
+      "Cooldowns: a skill with charges, such as Focused Block, no longer gains charges as you play, and a use that reached the app twice counts once. If it shows more than 2 charges, set it back to 2.",
+    ],
+  },
+  {
     version: '0.3.16',
     items: [
       'New Cooldowns page: pick the skills you want to track and each gets its own floating icon over the game, with the seconds left and a highlight while it is ready (a green glow, a pulse, a border or one flash, your choice). It follows skills with charges, such as Focused Block, and learns how many charges a skill has by itself.',
