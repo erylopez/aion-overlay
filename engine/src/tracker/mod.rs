@@ -104,6 +104,8 @@ fn is_node(template: u32) -> bool {
 }
 
 /// An accepted skill and a cast of it this close together (ms) are the same use.
+/// Two reports of a skill this close are one use.
+const SAME_USE_MS: i64 = 400;
 const SELF_MATCH_MS: i64 = 500;
 
 pub type Emit = Box<dyn Fn(Value) + Send + Sync>;
@@ -179,6 +181,8 @@ pub struct Tracker {
     /// no login screen needed. The last accepted skill and cast, to tell which `02 38` was yours.
     cast_self: Option<u32>,
     last_accepted: Option<(i64, u32)>,
+    /// When each skill's use was last told: one use reaching us twice counts once.
+    last_told: HashMap<u32, i64>,
     last_cast: Option<(i64, p::SkillCast)>,
     /// When each of your skills' cooldowns ends (epoch ms), as last told: what a `47 38` is compared with.
     skill_ends: HashMap<u32, i64>,
@@ -266,6 +270,7 @@ impl Tracker {
             skill_ends: HashMap::new(),
             cast_self: None,
             last_accepted: None,
+            last_told: HashMap::new(),
             last_cast: None,
             enemies_moved_ms: 0,
             cards,
@@ -698,6 +703,12 @@ impl Tracker {
             return;
         }
         let skill = p::base_skill(c.skill);
+        // One use can be reported more than once (02 38 and 03 38, or the cast replayed once you
+        // are known): nobody uses a skill twice within SAME_USE_MS.
+        if self.last_told.get(&skill).is_some_and(|&at| (ts - at).abs() < SAME_USE_MS) {
+            return;
+        }
+        self.last_told.insert(skill, ts);
         let ms = c.charge.map_or(c.cooldown_ms, |(_, ms)| ms);
         self.skill_ends.insert(skill, ts + i64::from(ms));
         (self.emit)(json!({
@@ -2140,6 +2151,19 @@ mod tests {
         assert_eq!(casts.len(), 2);
         assert_eq!((&casts[0]["skill"], &casts[0]["charge"]), (&json!(11_110_000), &json!({ "started": true, "ms": 16_800 })));
         assert_eq!(casts[1]["charge"], json!({ "started": false, "ms": 9_150 }));
+    }
+
+    /// One use reported twice (the cast again a moment later) is one use: the charges in the app
+    /// grew by one for each repeat.
+    #[test]
+    fn a_use_told_twice_counts_once() {
+        let (mut t, events) = tracker();
+        t.self_entity = Some(7965);
+        let cast = hex_frame("02389d3e0c9886a90007009d3ef9dc0a43904e010001a08301");
+        t.frame(1000, &cast);
+        t.frame(1100, &cast);
+        let ev = events.lock().unwrap();
+        assert_eq!(ev.iter().filter(|e| e["type"] == "skillCast").count(), 1);
     }
 
     /// No login seen: your own casts (the game accepts them with a `01 38`) say which entity is you,

@@ -7,9 +7,10 @@ import { cooldownConfig, cooldownItems, updateCooldowns } from './cooldownConfig
 import { settings } from './settings.ts'
 import { tracker } from './tracker.ts'
 import { syncCooldowns } from './windows.ts'
-import { MAX_CHARGES, type CooldownState } from '../shared/cooldowns.ts'
+import { type CooldownState } from '../shared/cooldowns.ts'
 
 const state: CooldownState = {}
+const lastCharge: Record<number, number> = {}
 
 const tracked = (skill: number): { charges: number } | undefined => cooldownItems().find((i) => i.skill === skill)
 
@@ -34,8 +35,12 @@ function chargeCast(skill: number, started: boolean, ms: number, at: number): vo
   const entry = state[skill] ?? { ends: [], duration: 0 }
   // Only a skill with charges sends this, so it holds at least two; one used again while a recharge
   // runs, as many as are in use at once. Learned for the skill, and a tracked one is raised to it.
-  const inUse = started ? 1 : entry.ends.filter((e) => e > at).length + 1
-  const need = Math.min(MAX_CHARGES, Math.max(2, inUse))
+  // One use told twice must not count twice: a second report this close is the same use.
+  if (at - (lastCharge[skill] ?? 0) < 400) return
+  lastCharge[skill] = at
+  // A charge skill holds at least two. More is not guessed from uses in flight (a use told twice
+  // or a missed recharge would raise it for good): set it by hand for the rare skill with more.
+  const need = 2
   const cfg = settings.get('cooldowns')
   if ((cfg.learned[skill] ?? 0) < need) settings.set('cooldowns', { ...cfg, learned: { ...cfg.learned, [skill]: need } })
   if (item && item.charges < need) {
