@@ -692,6 +692,11 @@ impl Tracker {
         if c.cooldown_ms == 0 && c.charge.is_none() {
             return;
         }
+        // A skill's use names it with its specialisations (last digit 0); a triggered part of it
+        // (Spinning Strike's 18290007) or a toggle's tick is no new use.
+        if c.skill % 10 != 0 {
+            return;
+        }
         let skill = p::base_skill(c.skill);
         let ms = c.charge.map_or(c.cooldown_ms, |(_, ms)| ms);
         self.skill_ends.insert(skill, ts + i64::from(ms));
