@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { broadcast } from './broadcast.ts'
 import { log, tracker } from './tracker.ts'
-import { ABYSS_TIME, ASCENSION, characterId, corridorReset, CORRIDORS, ENERGY, ncsoftRegion, NIGHTMARE, portraitUrl, type Characters, type TrackedCharacter } from '../shared/characters.ts'
+import { ABYSS_TIME, ASCENSION, characterId, corridorReset, CORRIDORS, ENERGY, ncsoftRegion, NIGHTMARE, portraitUrl, unlisted, type Characters, type TrackedCharacter } from '../shared/characters.ts'
 
 /** How long NCSoft's combat power and portrait are kept before asking again. */
 const FETCH_EVERY_MS = 24 * 3_600_000
@@ -126,6 +126,7 @@ async function fetchMissing(): Promise<void> {
     do {
       again = false
       for (const [id, c] of Object.entries(characters)) {
+        if (c.hiddenAt) continue
         const now = Date.now()
         const due = !c.fetchedAt || now - c.fetchedAt >= FETCH_EVERY_MS || (!c.portrait && !!c.key)
         if (!due || (asked.get(id) ?? 0) > now) continue
@@ -149,8 +150,27 @@ function corridorSeen(c: TrackedCharacter, id: string, ms: number, at: number): 
   return old?.ms !== ms || !old || old.at < corridorReset(at)
 }
 
+/**
+ * The game's list is the truth about which characters you have: one it no longer lists is hidden
+ * (not deleted: if the game changes how it says things, nothing is lost, and the character comes
+ * back as soon as a list names it). Only servers the list shows are judged (a list is one server's),
+ * and an empty list judges nothing.
+ */
+function hideUnlisted(list: Listed[], at: number): void {
+  const gone = unlisted(characters, list)
+  for (const id of gone) {
+    characters[id]!.hiddenAt = at
+    log(`characters: ${characters[id]!.name} is no longer on the character list: hidden`)
+  }
+  if (gone.length) changed()
+}
+
 export const characterStore = {
   all: (): Characters => characters,
+  /** The ones the game still lists: what the Characters page and the site know. */
+  visible: (): TrackedCharacter[] => Object.values(characters).filter((c) => !c.hiddenAt),
+  /** The ones it stopped listing (hidden, kept), for the site to hide too. */
+  hidden: (): TrackedCharacter[] => Object.values(characters).filter((c) => !!c.hiddenAt),
   /** Told after every change (guild events: a new character may be the one the site knows). */
   onChange(fn: () => void): () => void {
     listeners.add(fn)
@@ -178,16 +198,18 @@ export function startCharacters(): void {
     const at = (ev['ts'] as number | undefined) ?? Date.now()
     list.forEach((l, order) => {
       const c = entry(l.server, l.name)
-      Object.assign(c, { key: l.key, className: l.className ?? c.className, level: l.level, gearScore: l.gearScore, legion: l.legion, order, listedAt: at })
+      Object.assign(c, { key: l.key, className: l.className ?? c.className, level: l.level, gearScore: l.gearScore, legion: l.legion, order, listedAt: at, hiddenAt: null })
     })
     log(`characters: listed ${list.map((l) => l.name).join(', ')}`)
+    hideUnlisted(list, at)
     changed()
     void fetchMissing()
   })
   // You, entering the world: what you are now.
   tracker.onEvent('me', (ev) => {
     const c = entry(ev['server'] as number, ev['name'] as string)
-    Object.assign(c, { className: (ev['className'] as string | null) ?? c.className, level: ev['level'], gearScore: ev['gearScore'] })
+    // Playing it: it is there, whatever the list said.
+    Object.assign(c, { className: (ev['className'] as string | null) ?? c.className, level: ev['level'], gearScore: ev['gearScore'], hiddenAt: null })
     changed()
     void fetchMissing()
   })

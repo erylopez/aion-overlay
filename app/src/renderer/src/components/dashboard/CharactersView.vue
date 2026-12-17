@@ -39,7 +39,7 @@ interface Row {
 /** By server (the one playing first), each in the game's order. */
 const servers = computed(() => {
   const playing = store.status?.character && store.status.server ? characterId(store.status.server, store.status.character) : null
-  const rows: Row[] = Object.entries(store.characters).map(([id, c]) => ({
+  const rows: Row[] = Object.entries(store.characters).filter(([, c]) => !c.hiddenAt).map(([id, c]) => ({
     id,
     c,
     playing: id === playing,
@@ -59,8 +59,8 @@ const isMain = (c: TrackedCharacter): boolean => {
   const m = store.guild.main
   return !!m && c.server === m.server && c.name.toLowerCase() === m.name.toLowerCase()
 }
-const tracked = computed(() => Object.values(store.characters).filter((c) => c.counters).length)
-const total = computed(() => Object.keys(store.characters).length)
+const tracked = computed(() => Object.values(store.characters).filter((c) => c.counters && !c.hiddenAt).length)
+const total = computed(() => Object.values(store.characters).filter((c) => !c.hiddenAt).length)
 
 /** Characters being asked again (the refresh button). */
 const refreshing = ref(new Set<string>())

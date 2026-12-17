@@ -9,7 +9,9 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { settings } from './settings.ts'
 import { log } from './tracker.ts'
-import { CUSTOM_SOUND_MAX_BYTES, isSoundSlot, type CustomSoundResult, type SoundSlot } from '../shared/sounds.ts'
+import { updateCooldowns } from './cooldownConfig.ts'
+import { DEFAULT_SKILL_SOUND } from '../shared/cooldowns.ts'
+import { CUSTOM_SOUND_MAX_BYTES, isCooldownSlot, isSoundSlot, type CustomSoundResult, type SoundSlot } from '../shared/sounds.ts'
 import { tr } from './i18n.ts'
 
 const file = (slot: SoundSlot): string => join(app.getPath('userData'), 'sounds', `${slot}-custom.mp3`)
@@ -26,7 +28,7 @@ export const sounds = {
   async pickCustom(slot: unknown): Promise<CustomSoundResult> {
     if (!isSoundSlot(slot)) return { ok: false, error: 'unknown alert' }
     const parent = BrowserWindow.getFocusedWindow()
-    const options = { title: slot === 'cube' ? tr('Choose a sound for Hidden Cubes') : tr('Choose a sound for enemies nearby'), filters: [{ name: tr('MP3 audio'), extensions: ['mp3'] }], properties: ['openFile' as const] }
+    const options = { title: slot === 'cube' ? tr('Choose a sound for Hidden Cubes') : slot === 'enemy' ? tr('Choose a sound for enemies nearby') : tr('Choose a sound for this skill'), filters: [{ name: tr('MP3 audio'), extensions: ['mp3'] }], properties: ['openFile' as const] }
     const picked = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
     const from = picked.filePaths[0]
     if (picked.canceled || !from) return null
@@ -39,7 +41,14 @@ export const sounds = {
       await writeFile(file(slot), bytes)
       const name = basename(from)
       if (slot === 'cube') settings.set('hud', { ...settings.get('hud'), cubeSoundId: 'custom', cubeCustomName: name })
-      else settings.set('enemies', { ...settings.get('enemies'), soundId: 'custom', customName: name })
+      else if (isCooldownSlot(slot)) {
+        // `cd-<skill>-<ready|keep>`: kept on that skill of the character playing.
+        const [, skill, cue] = slot.split('-') as [string, string, 'ready' | 'keep']
+        updateCooldowns((now) => ({
+          ...now,
+          items: now.items.map((i) => (i.skill === Number(skill) ? { ...i, sounds: { ready: null, keep: null, ...i.sounds, [cue]: { ...DEFAULT_SKILL_SOUND, ...i.sounds?.[cue], id: 'custom', customName: name } } } : i)),
+        }))
+      } else settings.set('enemies', { ...settings.get('enemies'), soundId: 'custom', customName: name })
       log(`${slot} sound: ${name} (${size} bytes)`)
       return { ok: true, name }
     } catch (err) {

@@ -86,11 +86,14 @@ function effectiveMode(): TargetMode {
   return t && Date.now() - t.at < SELECTED_MS ? 'lastHitByMe' : own
 }
 
+/** A tracked skill prompts to keep a buff up: your buffs are read for it (Cooldowns). */
+const keepsBuffsUp = (): boolean => Object.values(settings.get('cooldowns').characters).some((c) => c.items.some((i) => i.keepUp))
+
 function applySettings(): void {
   const cfg = settings.get('meter')
   command({ cmd: 'meter', on: cfg.enabled })
   command({ cmd: 'targetMode', mode: effectiveMode() })
-  command({ cmd: 'buffs', on: settings.get('buffs').enabled || settings.get('buffs').cc })
+  command({ cmd: 'buffs', on: settings.get('buffs').enabled || settings.get('buffs').cc || keepsBuffsUp() })
 }
 
 export function startMeter(): void {
@@ -129,9 +132,9 @@ export function startMeter(): void {
   for (const type of ['details', 'history', 'fight', 'pvpFight', 'recordings']) tracker.onEvent(type, answer)
   // A recording started or stopped: the list again, with it.
   tracker.onEvent('recording', () => void meterState.recordings().then((r) => broadcast('recordings:changed', r)))
-  let last = JSON.stringify([settings.get('meter').enabled, settings.get('meter').targetMode, settings.get('unified').enabled, settings.get('unified').target, settings.get('unified').targetMode, settings.get('buffs').enabled, settings.get('buffs').cc])
+  let last = JSON.stringify([settings.get('meter').enabled, settings.get('meter').targetMode, settings.get('unified').enabled, settings.get('unified').target, settings.get('unified').targetMode, settings.get('buffs').enabled, settings.get('buffs').cc, keepsBuffsUp()])
   settings.onChanged((all) => {
-    const now = JSON.stringify([all.meter.enabled, all.meter.targetMode, all.unified.enabled, all.unified.target, all.unified.targetMode, all.buffs.enabled, all.buffs.cc])
+    const now = JSON.stringify([all.meter.enabled, all.meter.targetMode, all.unified.enabled, all.unified.target, all.unified.targetMode, all.buffs.enabled, all.buffs.cc, keepsBuffsUp()])
     if (now === last) return
     last = now
     applySettings()

@@ -44,7 +44,7 @@ const enabled = (): boolean => settings.get('guildEvents').enabled
 /** The characters to be known by: the one playing first, then the rest of the Characters page. */
 function known(): { name: string; server: number }[] {
   const s = tracker.status()
-  const all = Object.values(characterStore.all()).map((c) => ({ name: c.name, server: c.server }))
+  const all = characterStore.visible().map((c) => ({ name: c.name, server: c.server }))
   if (s.character && s.server !== null && s.server !== undefined) all.unshift({ name: s.character, server: s.server })
   return [...new Map(all.map((c) => [`${c.server}:${c.name.toLowerCase()}`, c])).values()]
 }
@@ -156,9 +156,11 @@ function sync(force = false): Promise<void> {
     if (state.state === 'off' || state.state === 'waiting') set({ state: 'loading' })
     try {
       const body = payload()
-      const key = JSON.stringify(body)
+      const key = JSON.stringify([body, characterStore.hidden().map((c) => c.name)])
       if (force || key !== sent) {
-        const put = await request('PUT', '/api/aion2/characters', { characters: body })
+        // The ones the game stopped listing go too, for the site to hide (it keeps them).
+        const removed = characterStore.hidden().map((c) => ({ name: c.name, server: c.server }))
+        const put = await request('PUT', '/api/aion2/characters', { characters: body, removed })
         if (put.status === 403 && put.json['error'] === 'not_a_member') {
           sent = ''
           set({ state: 'notMember', message: null, roster: null, main: null, members: [] })

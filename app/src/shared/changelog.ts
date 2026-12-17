@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.3.18',
+    items: [
+      "Cooldowns: a skill can now prompt you to keep a buff up. For the Gladiator, Ruinous Blow flashes while Furor is about to run out (or just did) and a charge is ready; set how early it warns and how long it keeps prompting, per skill.",
+      "Cooldowns: optional sounds, none by default. Each skill can play a sound when a charge comes back and when the keep-up prompt starts: one of ours or your own mp3, with its own volume. The available and keep-up highlights have their own style and colour.",
+      "Characters: one the game no longer lists on the character selection screen (deleted in game) is hidden from the Characters page and from the Lokthar site, which also hides it. Nothing is deleted: it comes back if the game lists it again.",
+    ],
+  },
+  {
     version: '0.3.17',
     items: [
       "Updated for the 2026-12-16 patch: the new monsters, bosses (Nightmare Layer II) and renamed ones are named in the meter, and the skill and buff names (Tempest's Call, Furor) are current.",

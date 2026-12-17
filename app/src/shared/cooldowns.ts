@@ -4,7 +4,8 @@
  * skill's charges come back. Skills are the base code (the last four digits, the specialization,
  * dropped): 11110000 is Focused Block.
  */
-import names from './skillNames.json'
+import names from './skillNames.json' with { type: 'json' }
+import type { SoundId } from './sounds.ts'
 
 /** How an available skill stands out: a glow, a pulsing ring, a solid border, one flash, or not. */
 export const READY_STYLES = ['glow', 'pulse', 'border', 'flash', 'none'] as const
@@ -23,7 +24,35 @@ export interface TrackedSkill {
   size: number
   /** Top-left, screen DIPs; null: stacked along the bottom of the primary display. */
   position: { x: number; y: number } | null
+  /** Prompt to use this skill while its buff (KEEP_UP) is about to run out: `warn` seconds before. */
+  keepUp?: { warn: number; /** Keeps prompting this many seconds after the buff ended. */ after: number } | null
+  /** A sound when a charge comes back (`ready`) or when the keep-up prompt starts (`keep`); none by default. */
+  sounds?: { ready: SkillSound | null; keep: SkillSound | null }
 }
+
+/** One cue's sound: which (shared/sounds.ts), how loud, and the name of your own mp3 when that is chosen. */
+export interface SkillSound {
+  id: SoundId
+  volume: number
+  customName: string | null
+}
+export const DEFAULT_SKILL_SOUND: SkillSound = { id: 'chime', volume: 0.7, customName: null }
+export const DEFAULT_COLORS = { ready: '#3ddc84', keep: '#ff8a1f' } as const
+
+/**
+ * Skills whose use keeps one of your buffs up: with it on, the widget says "use now" when the buff
+ * is about to end (or just did) and the skill is ready. By base skill code; the buff is the game's
+ * `SkillAbnormal` id (as in A2Tools' Cooldowns plugin, selfbuffs.js). Only what was checked is here.
+ */
+export const KEEP_UP: Record<number, { buff: number; name: string }> = {
+  // Gladiator: Ruinous Blow keeps Furor (2 stacks) up.
+  11100000: { buff: 111000071, name: 'Furor' },
+}
+export const KEEP_WARN = [1, 20] as const
+export const KEEP_WARN_DEFAULT = 5
+/** After the buff ends it can still prompt for this long (seconds): out of combat it stays quiet. */
+export const KEEP_AFTER = [0, 30] as const
+export const KEEP_AFTER_DEFAULT = 8
 
 /** What one character tracks: stored per character (the key is `characterId`), so each class has its own. */
 export interface CharacterCooldowns {

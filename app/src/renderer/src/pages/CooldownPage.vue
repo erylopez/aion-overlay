@@ -3,10 +3,11 @@
 // it is on cooldown with the seconds left over it, and a highlight (set in Cooldowns) while it is
 // available. A skill with charges shows how many are ready. Dragged while the dashboard is up.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { playSound } from '@/lib/sound.ts'
 import { skillIcon } from '@/lib/skillIcons.ts'
 import { windowDrag } from '@/lib/windowDrag.ts'
 import { useApp } from '@/stores/app.ts'
-import { cooldownOf, skillName } from '@shared/cooldowns.ts'
+import { cooldownOf, KEEP_UP, skillName } from '@shared/cooldowns.ts'
 
 const props = defineProps<{ skill: number }>()
 const store = useApp()
@@ -39,19 +40,54 @@ function text(ms: number): string {
   return s.toFixed(1)
 }
 
-// "flash": once, as it comes back.
+// "flash": once, as it comes back (or as the keep-up prompt starts).
 const flashing = ref(false)
 let flashTimer: ReturnType<typeof setTimeout> | null = null
-watch(usable, (now_, was) => {
-  if (!now_ || was) return
+function flash(): void {
   flashing.value = true
   if (flashTimer) clearTimeout(flashTimer)
   flashTimer = setTimeout(() => (flashing.value = false), 1200)
+}
+watch(usable, (now_, was) => {
+  if (now_ && !was) flash()
 })
 
+// "Keep the buff up" (Cooldowns): the skill is ready and its buff is about to end, or just ended.
+const keep = computed(() => (item.value?.keepUp ? KEEP_UP[props.skill] ?? null : null))
+let buffSeenAt = 0
+const refresh = computed(() => {
+  const k = keep.value
+  if (!k || !usable.value) return false
+  const b = store.buffs.find((x) => x.id === k.buff)
+  if (b) {
+    buffSeenAt = now.value
+    return b.endsAt !== null && b.endsAt - now.value <= (item.value?.keepUp?.warn ?? 5) * 1000
+  }
+  return buffSeenAt > 0 && now.value - buffSeenAt <= (item.value?.keepUp?.after ?? 8) * 1000
+})
+watch(refresh, (on) => {
+  if (!on) return
+  if (cfg.value.keepStyle === 'flash') flash()
+  cue('keep')
+})
+// A charge came back: the sound of its own, when one is chosen.
+watch(
+  () => cd.value.ready,
+  (n, was) => {
+    if (n > was) cue('ready')
+  },
+)
+function cue(which: 'ready' | 'keep'): void {
+  const s = item.value?.sounds?.[which]
+  if (s) void playSound(`cd-${props.skill}-${which}`, s.id, s.volume)
+}
+
+/** The prompt wins over the plain "available" highlight; each has its own style and colour. */
+const mode = computed<'keep' | 'ready' | null>(() => (refresh.value ? 'keep' : usable.value ? 'ready' : null))
+const tint = computed(() => (mode.value === 'keep' ? cfg.value.keepColor : cfg.value.readyColor))
 const highlight = computed(() => {
-  const style = cfg.value.style
-  if (!usable.value || style === 'none') return ''
+  const style = mode.value === 'keep' ? cfg.value.keepStyle : cfg.value.style
+  if (!mode.value || style === 'none') return ''
   if (style === 'flash') return flashing.value ? 'cd-flash' : ''
   return `cd-${style}`
 })
@@ -61,7 +97,7 @@ const drag = windowDrag({ move: 'cooldown:moveTo', end: 'cooldown:dragEnd', key:
 
 <template>
   <div v-if="item" class="select-none" :style="{ padding: '14px', cursor: cfg.locked ? 'default' : 'grab' }" :title="skillName(skill)" @pointerdown="drag.onPointerDown" @pointerup="drag.onPointerUp">
-    <div :class="['relative overflow-hidden rounded-lg border border-black/60 bg-darker', highlight]" :style="{ width: `${size}px`, height: `${size}px` }">
+    <div :class="['relative overflow-hidden rounded-lg border border-black/60 bg-darker', highlight]" :style="{ width: `${size}px`, height: `${size}px`, '--c': tint }">
       <img v-if="icon" :src="icon" alt="" draggable="false" :class="['size-full object-cover transition-[filter] duration-200', !usable && 'brightness-50 grayscale']" />
       <span v-else class="flex size-full items-center justify-center bg-dark px-1 text-center text-[10px] font-semibold leading-tight text-dark">{{ skillName(skill) }}</span>
       <!-- The part of the cooldown still to go, sweeping away clockwise. -->
@@ -71,6 +107,7 @@ const drag = windowDrag({ move: 'cooldown:moveTo', end: 'cooldown:dragEnd', key:
         class="absolute inset-0 flex items-center justify-center font-bold tabular-nums text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,0.9)]"
         :style="{ fontSize: `${Math.round(size * 0.36)}px` }"
       >{{ text(cd.left) }}</span>
+      <span v-if="refresh" class="absolute inset-x-0 top-0 text-center text-[10px] font-extrabold uppercase leading-4 text-black" :style="{ background: cfg.keepColor }">{{ keep?.name }}</span>
       <span
         v-if="charges > 1"
         class="absolute bottom-0 right-0 rounded-tl-md bg-black/75 px-1 text-[11px] font-bold leading-4 tabular-nums"
@@ -81,30 +118,31 @@ const drag = windowDrag({ move: 'cooldown:moveTo', end: 'cooldown:dragEnd', key:
 </template>
 
 <style scoped>
+/* --c is the highlight's colour (Cooldowns: the available colour, or the keep-up prompt's). */
 .cd-glow {
-  border-color: #3ddc84;
-  box-shadow: 0 0 10px 2px rgba(61, 220, 132, 0.85), 0 0 22px 4px rgba(61, 220, 132, 0.45);
+  border-color: var(--c);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--c) 85%, transparent), 0 0 22px 4px color-mix(in srgb, var(--c) 45%, transparent);
 }
 .cd-border {
-  border: 3px solid #3ddc84;
+  border: 3px solid var(--c);
 }
 .cd-pulse {
-  border-color: #3ddc84;
+  border-color: var(--c);
   animation: cd-pulse 1.3s ease-in-out infinite;
 }
 .cd-flash {
-  border-color: #3ddc84;
+  border-color: var(--c);
   animation: cd-flash 1.2s ease-out;
 }
 @keyframes cd-pulse {
-  0%, 100% { box-shadow: 0 0 4px 1px rgba(61, 220, 132, 0.55); }
-  50% { box-shadow: 0 0 14px 4px rgba(61, 220, 132, 0.95); }
+  0%, 100% { box-shadow: 0 0 4px 1px color-mix(in srgb, var(--c) 55%, transparent); }
+  50% { box-shadow: 0 0 14px 4px color-mix(in srgb, var(--c) 95%, transparent); }
 }
 @keyframes cd-flash {
   0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.95); filter: brightness(2.2); }
-  100% { box-shadow: 0 0 20px 8px rgba(61, 220, 132, 0); filter: brightness(1); }
+  100% { box-shadow: 0 0 20px 8px color-mix(in srgb, var(--c) 0%, transparent); filter: brightness(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cd-pulse, .cd-flash { animation: none; box-shadow: 0 0 8px 2px rgba(61, 220, 132, 0.8); }
+  .cd-pulse, .cd-flash { animation: none; box-shadow: 0 0 8px 2px color-mix(in srgb, var(--c) 80%, transparent); }
 }
 </style>

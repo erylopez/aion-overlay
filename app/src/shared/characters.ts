@@ -44,6 +44,11 @@ export interface TrackedCharacter {
   wallet?: { unbound: number; bound: number; at: number }
   /** What the game said of their Abyss corridors; missing until it said anything. */
   corridors?: CorridorLog
+  /**
+   * When the character selection screen stopped listing them (deleted in game, say): hidden from the
+   * Characters page and not reported, but kept. Shown again as soon as the game lists them.
+   */
+  hiddenAt?: number | null
 }
 
 /**
@@ -108,6 +113,19 @@ export function corridorStates(log: CorridorLog | undefined, now: number): Corri
 export type Characters = Record<string, TrackedCharacter>
 
 export const characterId = (server: number, name: string): string => `${server}:${name}`
+
+/**
+ * The ids the game's character list no longer names: tracked characters on a server the list shows
+ * (a list is one server's: the others are not judged) and not in it. An empty list judges nothing.
+ */
+export function unlisted(tracked: Record<string, { server: number; hiddenAt?: number | null }>, list: { server: number; name: string }[]): string[] {
+  if (!list.length) return []
+  const servers = new Set(list.map((l) => l.server))
+  const listed = new Set(list.map((l) => characterId(l.server, l.name)))
+  return Object.entries(tracked)
+    .filter(([id, c]) => servers.has(c.server) && !listed.has(id) && !c.hiddenAt)
+    .map(([id]) => id)
+}
 
 export const portraitUrl = (server: number, key: string): string =>
   `https://profileimg.plaync.com/game_profile_images/aion2global/images?gameServerKey=${server}&charKey=${key}`

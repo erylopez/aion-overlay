@@ -17,8 +17,11 @@ export type SoundId = (typeof SOUNDS)[number]['id']
 export const isSound = (v: unknown): v is SoundId => SOUNDS.some((s) => s.id === v)
 
 /** What a sound is for: each has its own choice, volume and mp3 of your own. */
-export type SoundSlot = 'cube' | 'enemy'
-export const isSoundSlot = (v: unknown): v is SoundSlot => v === 'cube' || v === 'enemy'
+export type SoundSlot = 'cube' | 'enemy' | CooldownSoundSlot
+/** A tracked skill's cue (Cooldowns): `cd-<skill>-ready` or `cd-<skill>-keep`. */
+export type CooldownSoundSlot = `cd-${number}-${'ready' | 'keep'}`
+export const isCooldownSlot = (v: unknown): v is CooldownSoundSlot => typeof v === 'string' && /^cd-\d{8}-(ready|keep)$/.test(v)
+export const isSoundSlot = (v: unknown): v is SoundSlot => v === 'cube' || v === 'enemy' || isCooldownSlot(v)
 
 /** The largest mp3 taken as your own sound: an alert, not a song. */
 export const CUSTOM_SOUND_MAX_BYTES = 2 * 1024 * 1024

@@ -45,7 +45,7 @@ function set(patch: Partial<GuildEventsState>): void {
 /** The characters to be known by: the one playing first, then the rest the Characters page has. */
 function characters(): { name: string; server: number }[] {
   const s = tracker.status()
-  const all = Object.values(characterStore.all()).map((c) => ({ name: c.name, server: c.server }))
+  const all = characterStore.visible().map((c) => ({ name: c.name, server: c.server }))
   if (s.character && s.server !== null && s.server !== undefined) all.unshift({ name: s.character, server: s.server })
   return [...new Map(all.map((c) => [`${c.server}:${c.name.toLowerCase()}`, c])).values()]
 }

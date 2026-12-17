@@ -4,7 +4,7 @@
  */
 
 import { APPLICANTS_HIDE } from './applicants.ts'
-import { COOLDOWN_SIZE, MAX_CHARGES, MAX_TRACKED, READY_STYLES, type CharacterCooldowns, type ReadyStyle, type TrackedSkill } from './cooldowns.ts'
+import { COOLDOWN_SIZE, DEFAULT_COLORS, DEFAULT_SKILL_SOUND, KEEP_AFTER, KEEP_AFTER_DEFAULT, KEEP_UP, KEEP_WARN, MAX_CHARGES, MAX_TRACKED, READY_STYLES, type CharacterCooldowns, type ReadyStyle, type SkillSound, type TrackedSkill } from './cooldowns.ts'
 import { BOSS_RUNS, DEFAULT_LOW_PRIORITY } from './bossRuns.ts'
 import type { Lang } from './i18n.ts'
 import { DUMMY_DAMAGE_GOALS, DUMMY_LIMITS, type DummyGoal } from './dummy.ts'
@@ -137,7 +137,7 @@ export interface Settings {
    */
   /** Join requests to your party: a widget that comes up when someone applies. */
   /** Cooldowns: one floating icon per tracked skill; what is tracked is kept per character (`characterId` keys). */
-  cooldowns: { enabled: boolean; style: ReadyStyle; tenths: boolean; /** Clicks go through the widgets to the game: they can not be dragged. */ locked: boolean; characters: Record<string, CharacterCooldowns>; /** Charges seen for a skill (a property of the skill, so for every character): skill → count. */ learned: Record<string, number> }
+  cooldowns: { enabled: boolean; style: ReadyStyle; /** How the keep-up prompt shows. */ keepStyle: ReadyStyle; /** The ready glow's and the keep-up prompt's colours, #rrggbb. */ readyColor: string; keepColor: string; tenths: boolean; /** Clicks go through the widgets to the game: they can not be dragged. */ locked: boolean; characters: Record<string, CharacterCooldowns>; /** Charges seen for a skill (a property of the skill, so for every character): skill → count. */ learned: Record<string, number> }
   applicants: { enabled: boolean; position: Point | null; opacity: number; collapsed: boolean; /** Seconds it stays after the last application. */ hideAfter: number }
   bossRuns: { enabled: boolean; position: Point | null; opacity: number; windowMinutes: number; rows: number; collapsed: boolean; scale: number; aliveMin: number; ignoreLow: boolean; lowPriority: number[] }
 
@@ -389,7 +389,7 @@ export const SETTINGS_DEFAULTS: Settings = {
     enemies: true, bosses: true, guild: true, clock: false, odyle: true, runsPinned: false, replace: true,
   },
   muted: false,
-  cooldowns: { enabled: true, style: 'glow', tenths: true, locked: false, characters: {}, learned: {} },
+  cooldowns: { enabled: true, style: 'glow', keepStyle: 'pulse', readyColor: DEFAULT_COLORS.ready, keepColor: DEFAULT_COLORS.keep, tenths: true, locked: false, characters: {}, learned: {} },
   applicants: { enabled: true, position: null, opacity: 0.85, collapsed: false, hideAfter: 60 },
   bossRuns: { enabled: false, position: null, opacity: 0.85, windowMinutes: 15, rows: 5, collapsed: false, scale: 1, aliveMin: 0, ignoreLow: true, lowPriority: DEFAULT_LOW_PRIORITY },
   killFeed: { open: false, position: null, opacity: 0.9, collapsed: false, target: true, width: null, height: null },
@@ -591,6 +591,13 @@ export function normalise<K extends SettingKey>(key: K, value: unknown): Setting
     case 'cooldowns': {
       const v = (value ?? {}) as Partial<Settings['cooldowns']>
       const skill = (n: unknown): number | null => (typeof n === 'number' && Number.isInteger(n) && n >= 10_000_000 && n < 200_000_000 ? Math.floor(n / 10_000) * 10_000 : null)
+      const skillSound = (raw: unknown): SkillSound | null => {
+        const r = raw as Partial<SkillSound> | null | undefined
+        if (!r || typeof r !== 'object' || !isSound(r.id)) return null
+        return { id: r.id, volume: num(r.volume, 0, 1, DEFAULT_SKILL_SOUND.volume), customName: typeof r.customName === 'string' ? r.customName.slice(0, 120) : null }
+      }
+      const colour = (c: unknown, d: string): string => (typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c.toLowerCase() : d)
+      const style = (c: unknown, d: ReadyStyle): ReadyStyle => ((READY_STYLES as readonly string[]).includes(c as string) ? (c as ReadyStyle) : d)
       const one = (raw: unknown): CharacterCooldowns => {
         const c = (raw ?? {}) as Partial<CharacterCooldowns>
         const taken = new Set<number>()
@@ -606,6 +613,8 @@ export function normalise<K extends SettingKey>(key: K, value: unknown): Setting
             charges: Math.round(num(it.charges, 1, MAX_CHARGES, 1)),
             size: Math.round(num(it.size, COOLDOWN_SIZE[0], COOLDOWN_SIZE[1], 56)),
             position: pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) ? { x: Math.round(pos.x as number), y: Math.round(pos.y as number) } : null,
+            keepUp: KEEP_UP[s] && it.keepUp ? { warn: Math.round(num(it.keepUp.warn, KEEP_WARN[0], KEEP_WARN[1], 5)), after: Math.round(num(it.keepUp.after, KEEP_AFTER[0], KEEP_AFTER[1], KEEP_AFTER_DEFAULT)) } : null,
+            sounds: { ready: skillSound(it.sounds?.ready), keep: KEEP_UP[s] ? skillSound(it.sounds?.keep) : null },
           })
         }
         return { items, seen: [...new Set((Array.isArray(c.seen) ? c.seen : []).map(skill).filter((s): s is number => s !== null))].slice(0, 60) }
@@ -616,7 +625,10 @@ export function normalise<K extends SettingKey>(key: K, value: unknown): Setting
       }
       return {
         enabled: bool(v.enabled, d.cooldowns.enabled),
-        style: (READY_STYLES as readonly string[]).includes(v.style as string) ? (v.style as ReadyStyle) : d.cooldowns.style,
+        style: style(v.style, d.cooldowns.style),
+        keepStyle: style(v.keepStyle, d.cooldowns.keepStyle),
+        readyColor: colour(v.readyColor, d.cooldowns.readyColor),
+        keepColor: colour(v.keepColor, d.cooldowns.keepColor),
         tenths: bool(v.tenths, d.cooldowns.tenths),
         locked: bool(v.locked, d.cooldowns.locked),
         characters,

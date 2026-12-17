@@ -4,6 +4,7 @@
 // come from your own casts: the game says what cooldown it set, and what it moved.
 import { computed, ref } from 'vue'
 import Button from '@/components/Button.vue'
+import SkillSoundPicker from '@/components/SkillSoundPicker.vue'
 import SettingRow from '@/components/SettingRow.vue'
 import Slider from '@/components/Slider.vue'
 import Toggle from '@/components/Toggle.vue'
@@ -13,7 +14,7 @@ import SelectBox from '@/components/ui/SelectBox.vue'
 import { t } from '@/lib/i18n.ts'
 import { skillIcon } from '@/lib/skillIcons.ts'
 import { useApp } from '@/stores/app.ts'
-import { classPrefixOf, COOLDOWN_SIZE, MAX_CHARGES, MAX_TRACKED, skillName, skillsOfClass, SKILL_CLASSES, type ReadyStyle, type TrackedSkill } from '@shared/cooldowns.ts'
+import { classPrefixOf, COOLDOWN_SIZE, KEEP_AFTER, KEEP_AFTER_DEFAULT, KEEP_UP, KEEP_WARN, KEEP_WARN_DEFAULT, MAX_CHARGES, MAX_TRACKED, skillName, skillsOfClass, SKILL_CLASSES, type ReadyStyle, type SkillSound, type TrackedSkill } from '@shared/cooldowns.ts'
 
 const store = useApp()
 const cfg = computed(() => store.settings.cooldowns)
@@ -27,9 +28,9 @@ const setMine = (patch: Partial<typeof mine.value>): void => {
 const character = computed(() => store.status?.character ?? null)
 
 const STYLES: { id: ReadyStyle; label: string }[] = [
-  { id: 'glow', label: 'Green glow' },
+  { id: 'glow', label: 'Glow' },
   { id: 'pulse', label: 'Pulsing glow' },
-  { id: 'border', label: 'Green border' },
+  { id: 'border', label: 'Border' },
   { id: 'flash', label: 'One flash when it comes back' },
   { id: 'none', label: 'None' },
 ]
@@ -42,7 +43,17 @@ const icon = (skill: number): string | null => {
 
 function add(skill: number): void {
   if (tracked.value.has(skill) || mine.value.items.length >= MAX_TRACKED) return
-  setMine({ items: [...mine.value.items, { skill, charges: cfg.value.learned[skill] ?? 1, size: 56, position: null }] })
+  setMine({ items: [...mine.value.items, { skill, charges: cfg.value.learned[skill] ?? 1, size: 56, position: null, keepUp: null }] })
+}
+const open = ref(new Set<number>())
+const toggleOpen = (skill: number): void => {
+  const next = new Set(open.value)
+  if (!next.delete(skill)) next.add(skill)
+  open.value = next
+}
+function patchSound(skill: number, cue: 'ready' | 'keep', sound: SkillSound | null): void {
+  const it = mine.value.items.find((i) => i.skill === skill)
+  patch(skill, { sounds: { ready: null, keep: null, ...it?.sounds, [cue]: sound } })
 }
 function patch(skill: number, p: Partial<TrackedSkill>): void {
   setMine({ items: mine.value.items.map((i) => (i.skill === skill ? { ...i, ...p } : i)) })
@@ -102,6 +113,15 @@ const classChoices = SKILL_CLASSES.map((c) => ({ id: c.prefix, label: c.name }))
         <SettingRow label="When it is available" hint="How a skill that can be used stands out from one on cooldown.">
           <SelectBox size="sm" :model-value="cfg.style" :options="STYLES" @update:model-value="set({ style: $event })" />
         </SettingRow>
+        <SettingRow label="Available colour" hint="The colour of the highlight above.">
+          <input type="color" class="h-7 w-10 cursor-pointer rounded border border-light bg-transparent" :value="cfg.readyColor" @input="set({ readyColor: ($event.target as HTMLInputElement).value })" />
+        </SettingRow>
+        <SettingRow label="Keep-up prompt" hint="How the 'use it now' prompt stands out (set per skill, under its options) and its colour.">
+          <div class="flex items-center gap-2">
+            <SelectBox size="sm" :model-value="cfg.keepStyle" :options="STYLES" @update:model-value="set({ keepStyle: $event })" />
+            <input type="color" class="h-7 w-10 cursor-pointer rounded border border-light bg-transparent" :value="cfg.keepColor" @input="set({ keepColor: ($event.target as HTMLInputElement).value })" />
+          </div>
+        </SettingRow>
         <SettingRow label="Lock the widgets" hint="Clicks go through them to the game, and they can not be dragged. Unlocked, drag any of them with the mouse whenever you want.">
           <Toggle :model-value="cfg.locked" @update:model-value="set({ locked: $event })" />
         </SettingRow>
@@ -117,7 +137,8 @@ const classChoices = SKILL_CLASSES.map((c) => ({ id: c.prefix, label: c.name }))
       </template>
       <p v-if="!character" class="py-4 text-sm text-darker">{{ t('Log in with a character: its skills are kept for it alone.') }}</p>
       <p v-else-if="!mine.items.length" class="py-4 text-sm text-darker">{{ t('None yet for {name}: pick skills below.', { name: character }) }}</p>
-      <div v-for="it in mine.items" :key="it.skill" class="flex items-center gap-3 py-2.5">
+      <div v-for="it in mine.items" :key="it.skill" class="py-2.5">
+      <div class="flex items-center gap-3">
         <span class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-dark">
           <img v-if="icon(it.skill)" :src="icon(it.skill)!" alt="" draggable="false" class="size-full object-cover" />
         </span>
@@ -140,6 +161,37 @@ const classChoices = SKILL_CLASSES.map((c) => ({ id: c.prefix, label: c.name }))
         <button type="button" class="flex size-7 shrink-0 items-center justify-center rounded-md text-darker hover:bg-dark hover:text-default" :title="t('Stop tracking')" @click="remove(it.skill)">
           <svg viewBox="0 0 16 16" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8" /></svg>
         </button>
+      </div>
+      <button type="button" class="ml-[52px] mt-1 text-xs text-darker hover:text-default" @click="toggleOpen(it.skill)">{{ open.has(it.skill) ? t('Hide options') : t('Options: sounds and prompts') }}</button>
+      <div v-if="open.has(it.skill)" class="ml-[52px] mt-2 space-y-3 rounded-lg border border-light bg-dark/40 p-3 text-xs">
+        <div>
+          <div class="mb-1 text-darker">{{ t('Sound when a charge comes back') }}</div>
+          <SkillSoundPicker :skill="it.skill" cue="ready" :sound="it.sounds?.ready ?? null" @change="patchSound(it.skill, 'ready', $event)" />
+        </div>
+        <template v-if="KEEP_UP[it.skill]">
+          <label class="flex items-center gap-2">
+            <input type="checkbox" :checked="!!it.keepUp" @change="patch(it.skill, { keepUp: ($event.target as HTMLInputElement).checked ? { warn: KEEP_WARN_DEFAULT, after: KEEP_AFTER_DEFAULT } : null })" />
+            <span class="text-default">{{ t('Keep {buff} up', { buff: KEEP_UP[it.skill]!.name }) }}</span>
+            <span class="text-darker">{{ t('Prompts to use this skill while {buff} is about to end and the skill is ready.', { buff: KEEP_UP[it.skill]!.name }) }}</span>
+          </label>
+          <template v-if="it.keepUp">
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <label class="flex items-center gap-2 text-darker">
+                {{ t('Warn this long before it ends') }}
+                <Slider :model-value="it.keepUp.warn" :min="KEEP_WARN[0]" :max="KEEP_WARN[1]" :step="1" :format="(v: number) => `${v}s`" @update:model-value="patch(it.skill, { keepUp: { ...it.keepUp!, warn: $event } })" />
+              </label>
+              <label class="flex items-center gap-2 text-darker" :title="t('Out of combat the buff drops and nothing is wrong: this is how long the prompt stays after it ended.')">
+                {{ t('Keep prompting after it ended') }}
+                <Slider :model-value="it.keepUp.after" :min="KEEP_AFTER[0]" :max="KEEP_AFTER[1]" :step="1" :format="(v: number) => `${v}s`" @update:model-value="patch(it.skill, { keepUp: { ...it.keepUp!, after: $event } })" />
+              </label>
+            </div>
+            <div>
+              <div class="mb-1 text-darker">{{ t('Sound when the prompt starts') }}</div>
+              <SkillSoundPicker :skill="it.skill" cue="keep" :sound="it.sounds?.keep ?? null" @change="patchSound(it.skill, 'keep', $event)" />
+            </div>
+          </template>
+        </template>
+      </div>
       </div>
     </Section>
 
